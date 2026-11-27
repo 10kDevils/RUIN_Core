@@ -39,29 +39,86 @@ function XP.Alpha() return (db and db.xpAlpha) or 0.85 end
 
 local function G(name) return rawget(_G, name) end
 
--- The bars this client has, each with its art (the segmented frame and the
--- bubbles) and its text. Names differ a little between game versions, so
--- every one is looked up and any that's missing is skipped.
+-- The bars this client has. The classic main menu bar has MainMenuExpBar
+-- and ReputationWatchBar; newer clients (WoW Forever's included) keep them
+-- in status tracking containers, each bar a frame holding a StatusBar, with
+-- the container's frame art around them. Every place is looked in and any
+-- status bar found there is taken, with its art, rested band and text.
+local CONTAINERS = { "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer", "StatusTrackingBarManager",
+                     "MainMenuBarArtFrame", "MainMenuBar" }
+local function kindOf(owner, sb)
+    local name = (sb.GetName and sb:GetName()) or (owner and owner.GetName and owner:GetName()) or ""
+    if owner and (owner.ExhaustionLevelFillBar or owner.ExhaustionTick) then return "xp" end
+    if name:find("Exp") or name:find("XP") then return "xp" end
+    return "rep"
+end
 local function bars()
-    local out = {}
+    local out, seen = {}, {}
+    local function add(sb, owner, art)
+        if seen[sb] or not (sb.GetStatusBarTexture) then return end
+        seen[sb] = true
+        owner = owner or (sb.GetParent and sb:GetParent())
+        local text = owner and ((owner.OverlayFrame and owner.OverlayFrame.Text) or owner.Text or owner.OverlayText)
+        out[#out + 1] = { bar = sb, kind = kindOf(owner, sb), owner = owner, artRegions = art or {},
+            rested = owner and owner.ExhaustionLevelFillBar, tick = owner and owner.ExhaustionTick, text = text }
+    end
+    -- classic
     local xp = G("MainMenuExpBar")
     if type(xp) == "table" and xp.GetStatusBarTexture then
+        local art = {}
+        for _, n in ipairs({ "MainMenuXPBarTexture0", "MainMenuXPBarTexture1", "MainMenuXPBarTexture2", "MainMenuXPBarTexture3" }) do
+            if G(n) then art[#art + 1] = G(n) end
+        end
+        seen[xp] = true
         out[#out + 1] = { bar = xp, kind = "xp", rested = G("ExhaustionLevelFillBar"), tick = G("ExhaustionTick"),
-            text = G("MainMenuBarExpText"),
-            art = { "MainMenuXPBarTexture0", "MainMenuXPBarTexture1", "MainMenuXPBarTexture2", "MainMenuXPBarTexture3",
-                    "MainMenuBarTexture0", "MainMenuBarTexture1" } }
+            text = G("MainMenuBarExpText"), artRegions = art }
     end
-    local rep = G("ReputationWatchStatusBar") or (G("ReputationWatchBar") and G("ReputationWatchBar").StatusBar)
+    local rep = G("ReputationWatchStatusBar")
     if type(rep) == "table" and rep.GetStatusBarTexture then
-        out[#out + 1] = { bar = rep, kind = "rep", text = G("ReputationWatchStatusBarText") or rep.OverlayFrame and rep.OverlayFrame.Text,
-            art = { "ReputationWatchBarTexture0", "ReputationWatchBarTexture1", "ReputationWatchBarTexture2", "ReputationWatchBarTexture3",
-                    "ReputationXPBarTexture0", "ReputationXPBarTexture1", "ReputationXPBarTexture2", "ReputationXPBarTexture3" } }
+        local art = {}
+        for _, n in ipairs({ "ReputationWatchBarTexture0", "ReputationWatchBarTexture1", "ReputationWatchBarTexture2", "ReputationWatchBarTexture3",
+                             "ReputationXPBarTexture0", "ReputationXPBarTexture1", "ReputationXPBarTexture2", "ReputationXPBarTexture3" }) do
+            if G(n) then art[#art + 1] = G(n) end
+        end
+        seen[rep] = true
+        out[#out + 1] = { bar = rep, kind = "rep", text = G("ReputationWatchStatusBarText"), artRegions = art }
+    end
+    -- status tracking containers: walk them for status bars
+    local function walk(f, depth, art)
+        if type(f) ~= "table" or depth > 4 then return end
+        if f.GetObjectType and f:GetObjectType() == "StatusBar" then add(f, f.GetParent and f:GetParent(), art); return end
+        if f.StatusBar and type(f.StatusBar) == "table" and f.StatusBar.GetStatusBarTexture then add(f.StatusBar, f, art) end
+        if type(f.bars) == "table" then for _, x in pairs(f.bars) do walk(x, depth + 1, art) end end
+        if f.GetChildren then for _, c in ipairs({ f:GetChildren() }) do walk(c, depth + 1, art) end end
+    end
+    for _, n in ipairs(CONTAINERS) do
+        local c = G(n)
+        if type(c) == "table" then
+            local art = {}
+            for _, k in ipairs({ "BarFrameTexture", "BarFrame", "Border", "Overlay" }) do
+                if type(c[k]) == "table" and c[k].SetAlpha then art[#art + 1] = c[k] end
+            end
+            walk(c, 1, art)
+        end
     end
     local max = G("MainMenuBarMaxLevelBar")
     if type(max) == "table" then out[#out + 1] = { frame = max, kind = "max" } end
     return out
 end
 XP.Bars = bars
+
+-- What /ruin xpbar prints: the bars found, so a client that hides them
+-- somewhere new can be added.
+function XP.Report()
+    local found = bars()
+    local out = {}
+    for _, b in ipairs(found) do
+        local f = b.bar or b.frame
+        local name = (f.GetName and f:GetName()) or (b.owner and b.owner.GetName and b.owner:GetName() and (b.owner:GetName() .. ".StatusBar")) or "?"
+        out[#out + 1] = ("%s (%s, %d art%s)"):format(name, b.kind, #(b.artRegions or {}), f.IsShown and (f:IsShown() and "" or ", hidden") or "")
+    end
+    return #out > 0 and table.concat(out, "; ") or "none found"
+end
 
 -- The panel behind a bar, with its accent line and the tenth marks.
 local function panel(b)
@@ -134,11 +191,18 @@ end
 
 local function hideArt(b)
     local k = kept[b.bar or b.frame]
-    for _, name in ipairs(b.art or {}) do
-        local r = G(name)
+    local function off(r)
         if type(r) == "table" and r.SetAlpha and k.art[r] == nil then
             k.art[r] = r.GetAlpha and r:GetAlpha() or 1
             r:SetAlpha(0)
+        end
+    end
+    for _, r in ipairs(b.artRegions or {}) do off(r) end
+    -- the bar's own background and frame textures (not its fill, nor the rested band)
+    local fillT = b.bar.GetStatusBarTexture and b.bar:GetStatusBarTexture()
+    if b.bar.GetRegions then
+        for _, r in ipairs({ b.bar:GetRegions() }) do
+            if r ~= fillT and r ~= b.rested and r.GetObjectType and r:GetObjectType() == "Texture" then off(r) end
         end
     end
 end
@@ -256,5 +320,21 @@ function XP.Init(cdb)
         pcall(events.RegisterEvent, events, e)
     end
     events:SetScript("OnEvent", function() if modern() then XP.Refresh() end end)
+    -- the game swaps and lays out its bars on its own: look again now and then (cheap when styled)
+    local since = 0
+    events:SetScript("OnUpdate", function(_, el)
+        since = since + (el or 0)
+        if since < 2 then return end
+        since = 0
+        if modern() then XP.Refresh() end
+    end)
+    for _, n in ipairs(CONTAINERS) do
+        local c = G(n)
+        if type(c) == "table" and hooksecurefunc then
+            for _, fn in ipairs({ "UpdateBarsShown", "LayoutBars", "UpdateBarVisibility", "SetShownBars" }) do
+                if type(c[fn]) == "function" then pcall(hooksecurefunc, c, fn, function() if modern() then XP.Refresh() end end) end
+            end
+        end
+    end
     if db.xpStyle ~= "blizzard" and C_Timer then C_Timer.After(1, XP.Refresh) end
 end

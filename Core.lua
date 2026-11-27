@@ -553,6 +553,9 @@ SlashCmdList.RUIN = function(input)
         ns.PartyPlan:Command(rest)
     elseif cmd == "news" then
         ns.Updates:ShowLetter(nil)
+    elseif cmd == "xpbar" then
+        ns:Print("Experience bars found: " .. (ns.XPBar and ns.XPBar.Report() or "none") .. ". Look: " .. (ns.XPBar and ns.XPBar.Style() or "?"))
+        if ns.XPBar then ns.XPBar.Refresh() end
     elseif cmd == "setup" then
         ns.Setup.Open()
     elseif cmd == "toofast" then
