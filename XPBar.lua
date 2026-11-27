@@ -224,6 +224,84 @@ local function hideArt(b)
     end
 end
 
+-- The rested marker (the game's tick where rested experience runs out): its
+-- art gives way to a thin line in the look's accent with a soft glow either
+-- side that breathes slowly. The game still moves it and shows its tooltip.
+local GLOW_W = 10
+local function tickGlow(b, on)
+    local tick = b.tick
+    if type(tick) ~= "table" then return end
+    local k = kept[b.bar]
+    if on then
+        k.tickArt = k.tickArt or {}
+        local function off(r)
+            if type(r) == "table" and r.SetAlpha and k.tickArt[r] == nil then
+                k.tickArt[r] = r.GetAlpha and r:GetAlpha() or 1
+                r:SetAlpha(0)
+            end
+        end
+        if tick.GetNormalTexture then off(tick:GetNormalTexture()) end
+        if tick.GetHighlightTexture then off(tick:GetHighlightTexture()) end
+        if tick.GetPushedTexture then off(tick:GetPushedTexture()) end
+        if tick.GetRegions then for _, r in ipairs({ tick:GetRegions() }) do off(r) end end
+        local g = k.glow
+        if not g then
+            g = CreateFrame("Frame", nil, tick)
+            if g.EnableMouse then g:EnableMouse(false) end
+            if g.SetFrameLevel and tick.GetFrameLevel then g:SetFrameLevel((tick:GetFrameLevel() or 1) + 1) end
+            -- as tall as the bar, centred on the tick
+            g:SetPoint("TOP", tick, "CENTER", 0, ((b.bar.GetHeight and b.bar:GetHeight()) or 10) / 2 + 2)
+            g:SetPoint("BOTTOM", tick, "CENTER", 0, -((b.bar.GetHeight and b.bar:GetHeight()) or 10) / 2 - 2)
+            g:SetWidth(GLOW_W * 2 + 2)
+            local function piece(layer)
+                local t = g:CreateTexture(nil, layer)
+                t:SetTexture(FLAT)
+                if t.SetBlendMode then t:SetBlendMode("ADD") end
+                return t
+            end
+            g.line = piece("OVERLAY")
+            g.line:SetWidth(2)
+            g.line:SetPoint("TOP", g, "TOP", 0, 0)
+            g.line:SetPoint("BOTTOM", g, "BOTTOM", 0, 0)
+            g.left, g.right = piece("ARTWORK"), piece("ARTWORK")
+            g.left:SetPoint("TOPRIGHT", g.line, "TOPLEFT", 0, 0)
+            g.left:SetPoint("BOTTOMRIGHT", g.line, "BOTTOMLEFT", 0, 0)
+            g.left:SetWidth(GLOW_W)
+            g.right:SetPoint("TOPLEFT", g.line, "TOPRIGHT", 0, 0)
+            g.right:SetPoint("BOTTOMLEFT", g.line, "BOTTOMRIGHT", 0, 0)
+            g.right:SetWidth(GLOW_W)
+            -- a slow breath
+            local ag = g.CreateAnimationGroup and g:CreateAnimationGroup()
+            local fade = ag and ag.CreateAnimation and ag:CreateAnimation("Alpha")
+            if fade then
+                ag:SetLooping("BOUNCE")
+                if fade.SetFromAlpha then fade:SetFromAlpha(1); fade:SetToAlpha(0.55) end
+                if fade.SetDuration then fade:SetDuration(1.2) end
+                if fade.SetSmoothing then fade:SetSmoothing("IN_OUT") end
+                g.breath = ag
+            end
+            k.glow = g
+        end
+        local a = XP.Scheme().accent
+        g.line:SetVertexColor(a[1], a[2], a[3], 1)
+        local okL = g.left.SetGradient and CreateColor and pcall(g.left.SetGradient, g.left, "HORIZONTAL",
+            CreateColor(a[1], a[2], a[3], 0), CreateColor(a[1], a[2], a[3], 0.7))
+        local okR = g.right.SetGradient and CreateColor and pcall(g.right.SetGradient, g.right, "HORIZONTAL",
+            CreateColor(a[1], a[2], a[3], 0.7), CreateColor(a[1], a[2], a[3], 0))
+        if not okL then g.left:SetVertexColor(a[1], a[2], a[3], 0.3) end
+        if not okR then g.right:SetVertexColor(a[1], a[2], a[3], 0.3) end
+        g:Show()
+        if g.breath and not (g.breath.IsPlaying and g.breath:IsPlaying()) then g.breath:Play() end
+    else
+        for r, alpha in pairs(k.tickArt or {}) do r:SetAlpha(alpha) end
+        k.tickArt = nil
+        if k.glow then
+            if k.glow.breath then k.glow.breath:Stop() end
+            k.glow:Hide()
+        end
+    end
+end
+
 local function style(b)
     if b.kind == "max" then
         -- at the level cap the game shows its art in the bar's place: just the art, faded out
@@ -266,6 +344,7 @@ local function style(b)
     back.over:Show()
     placeMarks(b, back)
     if b.text and b.text.SetTextColor then b.text:SetTextColor(TEXT[1], TEXT[2], TEXT[3]) end
+    tickGlow(b, true)
 end
 
 local function unstyle(b)
@@ -291,6 +370,7 @@ local function unstyle(b)
     end
     if b.text and k.textColor and b.text.SetTextColor then b.text:SetTextColor(unpack(k.textColor)) end
     if k.back then k.back:Hide(); k.back.over:Hide() end
+    tickGlow(b, false)
     -- the game repaints its own bar on its next update: ask for one now
     if b.kind == "xp" and MainMenuExpBar_Update then pcall(MainMenuExpBar_Update) end
     if b.owner and type(b.owner.Update) == "function" then pcall(b.owner.Update, b.owner) end
