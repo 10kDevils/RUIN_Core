@@ -154,10 +154,9 @@ local function panel(b)
     -- the fill's depth: a dark shade from its left end, fading out where it ends
     back.shade = over:CreateTexture(nil, "ARTWORK")
     back.shade:SetTexture(FLAT)
-    if not gradient(back.shade, { 0, 0, 0 }, { 0, 0, 0 }, 0) then back.shade:SetVertexColor(0, 0, 0, 0.25) end
-    if back.shade.SetGradient and CreateColor then
-        pcall(back.shade.SetGradient, back.shade, "HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
-    end
+    local ok = back.shade.SetGradient and CreateColor
+        and pcall(back.shade.SetGradient, back.shade, "HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
+    if not ok then back.shade:SetVertexColor(0, 0, 0, 0.25) end
     back.shade:Hide()
     back.over = over
     k.back = back
