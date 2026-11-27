@@ -42,5 +42,6 @@ Looks.lua
 Minimap.lua
 ObjectiveTracker.lua
 WorldMap.lua
+XPBar.lua
 Customize.lua
 UI.lua

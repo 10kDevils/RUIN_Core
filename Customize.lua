@@ -38,6 +38,7 @@ function CU.Init()
     try(ns.Objectives and ns.Objectives.Init)
     try(ns.WorldMap and ns.WorldMap.Init)
     try(ns.Minimap and ns.Minimap.Init)
+    try(ns.XPBar and ns.XPBar.Init)
 end
 
 ---------------------------------------------------------------------------
@@ -53,6 +54,7 @@ local function each()
     if ns.Minimap then list[#list + 1] = { name = "minimap", Style = ns.Minimap.Style, SetStyle = ns.Minimap.SetStyle, Alpha = ns.Minimap.Alpha, SetAlpha = ns.Minimap.SetAlpha } end
     if ns.Objectives then list[#list + 1] = { name = "objective tracker", Style = ns.Objectives.Style, SetStyle = ns.Objectives.SetStyle, Alpha = ns.Objectives.Alpha, SetAlpha = ns.Objectives.SetAlpha } end
     if ns.WorldMap then list[#list + 1] = { name = "world map", Style = ns.WorldMap.Style, SetStyle = ns.WorldMap.SetStyle, Alpha = ns.WorldMap.Alpha, SetAlpha = ns.WorldMap.SetAlpha } end
+    if ns.XPBar then list[#list + 1] = { name = "experience bar", Style = ns.XPBar.Style, SetStyle = ns.XPBar.SetStyle, Alpha = ns.XPBar.Alpha, SetAlpha = ns.XPBar.SetAlpha } end
     for _, x in ipairs(extra) do list[#list + 1] = x end
     return list
 end
@@ -172,12 +174,12 @@ CU.Kit = kit
 
 -- The game's frames: every look at once, then each frame
 local function buildFrames(g)
-    local mm, ot, wm = ns.Minimap, ns.Objectives, ns.WorldMap
+    local mm, ot, wm, xp = ns.Minimap, ns.Objectives, ns.WorldMap, ns.XPBar
     CU.allStyles, CU.allAlpha = kit.lookRow(g, -40, C.white .. "All styles|r", L.KEYS,
         function() return L.AllStyles() end, function(v) L.SetAllStyles(v) end,
         function() return L.AllAlpha() end, function(v) L.SetAllAlpha(v) end,
-        "One look for the minimap, the objective tracker, the world map, and what modules add here (Pathfinder's tracker and waypoint). Blizzard gives them all the game's own look.",
-        "One opacity for the minimap's, the objective tracker's and the world map's backgrounds, and what modules add here")
+        "One look for the minimap, the objective tracker, the world map, the experience bar, and what modules add here (Pathfinder's tracker and waypoint). Blizzard gives them all the game's own look.",
+        "One opacity for the minimap's, the objective tracker's, the world map's and the experience bar's backgrounds, and what modules add here")
     kit.divider(g, -70)
     if mm then
         CU.mmStyle, CU.mmAlpha = kit.lookRow(g, -84, "Minimap", mm.STYLES,
@@ -200,13 +202,20 @@ local function buildFrames(g)
             "The game's own look, or the suite's modern one: the map window and quest log in the suite's look, with flat quest markers and buttons",
             "How see-through the map window's background is")
     end
+    if xp then
+        CU.xpStyle, CU.xpAlpha = kit.lookRow(g, -84 - 120, "Experience Bar", xp.STYLES,
+            function() return xp.Style() end, function(v) xp.SetStyle(v) end,
+            function() return xp.Alpha() end, function(v) xp.SetAlpha(v) end,
+            "The game's own look, or the suite's modern one: a flat bar in the look's color on a panel, a mark every tenth, rested experience as a softer band ahead, and the reputation bar to match",
+            "How see-through the panel behind the experience bar is")
+    end
     -- where addons' minimap buttons sit with a modern minimap
     if mm and mm.ICON_SPOTS then
         local il = W.Label(g, "Minimap addon buttons", "GameFontHighlight")
-        il:SetPoint("TOPLEFT", PAD, -84 - 120)
+        il:SetPoint("TOPLEFT", PAD, -84 - 160)
         il:SetWidth(170)
         local sl = W.Label(g, C.dim .. "Place|r", "GameFontHighlightSmall")
-        sl:SetPoint("TOPLEFT", PAD + 180, -84 - 121)
+        sl:SetPoint("TOPLEFT", PAD + 180, -84 - 161)
         CU.mmIcons = W.Dropdown(g, 170, mm.ICON_SPOTS, function() return mm.IconSpot() end, function(v) mm.SetIconSpot(v) end)
         CU.mmIcons.format = function(v) return mm.ICON_LABEL[v] or v end
         CU.mmIcons:SetPoint("LEFT", sl, "RIGHT", 10, 0)
@@ -230,7 +239,7 @@ local function fill()
         y = y + height + GAP
         return c
     end
-    local list = { { order = 0, title = "Game Frames", height = 254, build = buildFrames } }
+    local list = { { order = 0, title = "Game Frames", height = 294, build = buildFrames } }
     for _, s in ipairs(sections) do list[#list + 1] = s end
     table.sort(list, function(a, b) return a.order < b.order end)
     body.cards, CU.titles = {}, {}
@@ -273,4 +282,4 @@ function CU.Build(p)
 end
 
 R.Customize = CU
-R.Looks, R.Minimap, R.Objectives, R.WorldMap = ns.Looks, ns.Minimap, ns.Objectives, ns.WorldMap
+R.Looks, R.Minimap, R.Objectives, R.WorldMap, R.XPBar = ns.Looks, ns.Minimap, ns.Objectives, ns.WorldMap, ns.XPBar

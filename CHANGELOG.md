@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Experience bar looks.** Settings > Customization > Game Frames has an Experience Bar row: the game's own look, or any of the suite's looks, with a flat bar in the look's color on a panel, a mark every tenth, rested experience as a softer band ahead, and the reputation bar to match. All styles includes it.
+
 ## 0.9.0
 
 - **Lighter while RUIN talks to the org.** Encrypted org messages no longer redo the same key checks for every message sent or received (these sometimes stalled a frame for a moment with the RUIN window open), and the send queue rests when there's nothing to send.
