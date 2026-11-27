@@ -22,6 +22,9 @@ XP.STYLE_LABEL = L.LABEL
 
 local FLAT = "Interface\\Buttons\\WHITE8X8"
 local MARKS = 10                     -- a faint mark every tenth
+-- How much of the look's colour the panel takes: well into it at the top,
+-- still tinted at the bottom (RUIN's navy reads as blue, each module's as its colour)
+XP.TOP_TINT, XP.BOTTOM_TINT = 0.62, 0.22
 local TEXT = { 1, 1, 1 }
 
 local db
@@ -147,6 +150,16 @@ local function panel(b)
         m:SetWidth(1)
         back.marks[i] = m
     end
+    -- a soft light along the top of the bar
+    back.gloss = over:CreateTexture(nil, "OVERLAY", nil, -1)
+    back.gloss:SetTexture(FLAT)
+    back.gloss:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+    back.gloss:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+    back.gloss:SetHeight(math.max(2, ((bar.GetHeight and bar:GetHeight()) or 10) * 0.5))
+    if not gradient(back.gloss, { 1, 1, 1 }, { 1, 1, 1 }, 0) then back.gloss:SetVertexColor(1, 1, 1, 0.08) end
+    if back.gloss.SetGradient and CreateColor then
+        pcall(back.gloss.SetGradient, back.gloss, "VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.16))
+    end
     back.over = over
     k.back = back
     return back
@@ -168,24 +181,35 @@ end
 
 -- the fill: the look's accent; reputation keeps the game's standing colors
 local painting = false
+-- A colour from a to b: the fill runs from a deeper shade of its colour on
+-- the left to a bright one where it ends, like a modern progress bar.
+local function shade(c, t) return { c[1] * t, c[2] * t, c[3] * t } end
+local function lift(c, t) return { c[1] + (1 - c[1]) * t, c[2] + (1 - c[2]) * t, c[3] + (1 - c[3]) * t } end
+local function gradient(tex, from, to, alpha)
+    if not (tex and tex.SetGradient and CreateColor) then return false end
+    return pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(from[1], from[2], from[3], alpha or 1),
+        CreateColor(to[1], to[2], to[3], alpha or 1))
+end
+
+-- the fill: the look's accent; reputation keeps the game's standing colors
+local painting = false
 local function fill(b)
     local bar, k = b.bar, kept[b.bar]
     local t = bar:GetStatusBarTexture()
     if t and t.SetTexture then t:SetTexture(FLAT) end
-    if b.kind == "xp" then
-        local a = XP.Scheme().accent
+    local c = b.kind == "xp" and XP.Scheme().accent or k.color
+    if c then
         painting = true
-        bar:SetStatusBarColor(a[1], a[2], a[3], 1)
-        painting = false
-    elseif k.color then
-        painting = true
-        bar:SetStatusBarColor(k.color[1], k.color[2], k.color[3], 1)
+        -- white under the gradient, so the gradient's colours show true
+        if gradient(t, shade(c, 0.55), lift(c, 0.25), 1) then bar:SetStatusBarColor(1, 1, 1, 1)
+        else bar:SetStatusBarColor(c[1], c[2], c[3], 1) end
         painting = false
     end
     if b.rested and b.rested.SetTexture then
         local a = XP.Scheme().accent
         b.rested:SetTexture(FLAT)
-        b.rested:SetVertexColor(a[1], a[2], a[3], 0.35)
+        b.rested:SetVertexColor(1, 1, 1, 1)
+        if not gradient(b.rested, shade(a, 0.7), lift(a, 0.35), 0.38) then b.rested:SetVertexColor(a[1], a[2], a[3], 0.35) end
     end
 end
 
@@ -243,7 +267,7 @@ local function style(b)
     local back = panel(b)
     local sc, a = XP.Scheme(), XP.Scheme().accent
     back.band:SetColorTexture(a[1], a[2], a[3], 0.9)
-    MM.Paint(back, XP.Alpha(), 0.10, -0.6, sc)
+    MM.Paint(back, XP.Alpha(), XP.TOP_TINT, XP.BOTTOM_TINT, sc)
     back:Show()
     back.over:Show()
     placeMarks(b, back)
@@ -303,7 +327,7 @@ function XP.SetAlpha(a)
     db.xpAlpha = math.max(0, math.min(1, a))
     if modern() then
         for _, k in pairs(kept) do
-            if k.back and k.back:IsShown() then MM.Paint(k.back, db.xpAlpha, 0.10, -0.6, XP.Scheme()) end
+            if k.back and k.back:IsShown() then MM.Paint(k.back, db.xpAlpha, XP.TOP_TINT, XP.BOTTOM_TINT, XP.Scheme()) end
         end
     end
     return true

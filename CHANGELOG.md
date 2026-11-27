@@ -4,7 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
-- **Experience bar looks.** Settings > Customization > Game Frames has an Experience Bar row: the game's own look, or any of the suite's looks, with a flat bar in the look's color on a panel, a mark every tenth, rested experience as a softer band ahead, and the reputation bar to match. All styles includes it.
+- **Experience bar looks.** Settings > Customization > Game Frames has an Experience Bar row: the game's own look, or any of the suite's looks, with a bar that runs from a deep to a bright shade of the look's color under a soft gloss, on a panel rich in the look's color (RUIN's in blue), a mark every tenth, rested experience as a softer band ahead, and the reputation bar to match. All styles includes it.
 
 ## 0.9.0
 
