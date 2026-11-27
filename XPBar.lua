@@ -150,16 +150,14 @@ local function panel(b)
         m:SetWidth(1)
         back.marks[i] = m
     end
-    -- a soft light along the top of the bar
-    back.gloss = over:CreateTexture(nil, "OVERLAY", nil, -1)
-    back.gloss:SetTexture(FLAT)
-    back.gloss:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
-    back.gloss:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
-    back.gloss:SetHeight(math.max(2, ((bar.GetHeight and bar:GetHeight()) or 10) * 0.5))
-    if not gradient(back.gloss, { 1, 1, 1 }, { 1, 1, 1 }, 0) then back.gloss:SetVertexColor(1, 1, 1, 0.08) end
-    if back.gloss.SetGradient and CreateColor then
-        pcall(back.gloss.SetGradient, back.gloss, "VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 0.16))
+    -- the fill's depth: a dark shade from its left end, fading out where it ends
+    back.shade = over:CreateTexture(nil, "ARTWORK")
+    back.shade:SetTexture(FLAT)
+    if not gradient(back.shade, { 0, 0, 0 }, { 0, 0, 0 }, 0) then back.shade:SetVertexColor(0, 0, 0, 0.25) end
+    if back.shade.SetGradient and CreateColor then
+        pcall(back.shade.SetGradient, back.shade, "HORIZONTAL", CreateColor(0, 0, 0, 0.55), CreateColor(0, 0, 0, 0))
     end
+    back.shade:Hide()
     back.over = over
     k.back = back
     return back
@@ -174,24 +172,15 @@ local function placeMarks(b, back)
         m:ClearAllPoints()
         m:SetPoint("TOPLEFT", bar, "TOPLEFT", math.floor(w * i / MARKS + 0.5), 0)
         m:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", math.floor(w * i / MARKS + 0.5), 0)
-        m:SetColorTexture(e[1], e[2], e[3], 0.55)
+        m:SetColorTexture(0, 0, 0, 0.45)            -- dark cuts, not light lines: no white on the bar
         m:Show()
     end
 end
 
--- the fill: the look's accent; reputation keeps the game's standing colors
-local painting = false
--- A colour from a to b: the fill runs from a deeper shade of its colour on
--- the left to a bright one where it ends, like a modern progress bar.
-local function shade(c, t) return { c[1] * t, c[2] * t, c[3] * t } end
-local function lift(c, t) return { c[1] + (1 - c[1]) * t, c[2] + (1 - c[2]) * t, c[3] + (1 - c[3]) * t } end
-local function gradient(tex, from, to, alpha)
-    if not (tex and tex.SetGradient and CreateColor) then return false end
-    return pcall(tex.SetGradient, tex, "HORIZONTAL", CreateColor(from[1], from[2], from[3], alpha or 1),
-        CreateColor(to[1], to[2], to[3], alpha or 1))
-end
-
--- the fill: the look's accent; reputation keeps the game's standing colors
+-- the fill: the look's accent; reputation keeps the game's standing colors.
+-- A status bar repaints its own texture, so the fill stays one colour and the
+-- gradient comes from a shade laid over it: deeper on the left, clear where
+-- the fill ends.
 local painting = false
 local function fill(b)
     local bar, k = b.bar, kept[b.bar]
@@ -200,16 +189,20 @@ local function fill(b)
     local c = b.kind == "xp" and XP.Scheme().accent or k.color
     if c then
         painting = true
-        -- white under the gradient, so the gradient's colours show true
-        if gradient(t, shade(c, 0.55), lift(c, 0.25), 1) then bar:SetStatusBarColor(1, 1, 1, 1)
-        else bar:SetStatusBarColor(c[1], c[2], c[3], 1) end
+        bar:SetStatusBarColor(c[1], c[2], c[3], 1)
         painting = false
+    end
+    local back = k.back
+    if back and back.shade and t then
+        back.shade:ClearAllPoints()
+        back.shade:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+        back.shade:SetPoint("BOTTOMRIGHT", t, "BOTTOMRIGHT", 0, 0)
+        back.shade:Show()
     end
     if b.rested and b.rested.SetTexture then
         local a = XP.Scheme().accent
         b.rested:SetTexture(FLAT)
-        b.rested:SetVertexColor(1, 1, 1, 1)
-        if not gradient(b.rested, shade(a, 0.7), lift(a, 0.35), 0.38) then b.rested:SetVertexColor(a[1], a[2], a[3], 0.35) end
+        b.rested:SetVertexColor(a[1], a[2], a[3], 0.30)
     end
 end
 
@@ -246,8 +239,9 @@ local function style(b)
         local t = bar:GetStatusBarTexture()
         local r, g, bl = 1, 1, 1
         if bar.GetStatusBarColor then r, g, bl = bar:GetStatusBarColor() end
-        k = { tex = t and t.GetTexture and t:GetTexture(), color = { r or 1, g or 1, bl or 1 }, art = {},
-              rested = b.rested and b.rested.GetTexture and b.rested:GetTexture() }
+        k = { tex = t and t.GetTexture and t:GetTexture(), atlas = t and t.GetAtlas and t:GetAtlas(), color = { r or 1, g or 1, bl or 1 }, art = {},
+              rested = b.rested and b.rested.GetTexture and b.rested:GetTexture(),
+              restedAtlas = b.rested and b.rested.GetAtlas and b.rested:GetAtlas() }
         if b.rested and b.rested.GetVertexColor then k.restedColor = { b.rested:GetVertexColor() } end
         if b.text and b.text.GetTextColor then k.textColor = { b.text:GetTextColor() } end
         kept[bar] = k
@@ -283,20 +277,24 @@ local function unstyle(b)
     local bar, k = b.bar, kept[b.bar]
     if not k then return end
     local t = bar:GetStatusBarTexture()
-    if t and t.SetTexture and k.tex then t:SetTexture(k.tex) end
+    if t and k.atlas and t.SetAtlas then t:SetAtlas(k.atlas)
+    elseif t and t.SetTexture and k.tex then t:SetTexture(k.tex) end
     painting = true
     if k.color then bar:SetStatusBarColor(k.color[1], k.color[2], k.color[3], 1) end
     painting = false
     for r, alpha in pairs(k.art) do r:SetAlpha(alpha) end
     k.art = {}
     if b.rested then
-        if k.rested and b.rested.SetTexture then b.rested:SetTexture(k.rested) end
+        if k.restedAtlas and b.rested.SetAtlas then b.rested:SetAtlas(k.restedAtlas)
+        elseif k.rested and b.rested.SetTexture then b.rested:SetTexture(k.rested) end
         if k.restedColor and b.rested.SetVertexColor then b.rested:SetVertexColor(unpack(k.restedColor)) end
     end
     if b.text and k.textColor and b.text.SetTextColor then b.text:SetTextColor(unpack(k.textColor)) end
     if k.back then k.back:Hide(); k.back.over:Hide() end
-    -- the game repaints its own colors on its next update: ask for one now
+    -- the game repaints its own bar on its next update: ask for one now
     if b.kind == "xp" and MainMenuExpBar_Update then pcall(MainMenuExpBar_Update) end
+    if b.owner and type(b.owner.Update) == "function" then pcall(b.owner.Update, b.owner) end
+    if b.owner and type(b.owner.UpdateAll) == "function" then pcall(b.owner.UpdateAll, b.owner) end
 end
 
 function XP.Refresh()
