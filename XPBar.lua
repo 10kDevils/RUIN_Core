@@ -47,8 +47,7 @@ local function G(name) return rawget(_G, name) end
 -- in status tracking containers, each bar a frame holding a StatusBar, with
 -- the container's frame art around them. Every place is looked in and any
 -- status bar found there is taken, with its art, rested band and text.
-local CONTAINERS = { "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer", "StatusTrackingBarManager",
-                     "MainMenuBarArtFrame", "MainMenuBar" }
+local CONTAINERS = { "MainStatusTrackingBarContainer", "SecondaryStatusTrackingBarContainer", "StatusTrackingBarManager" }
 local function kindOf(owner, sb)
     local name = (sb.GetName and sb:GetName()) or (owner and owner.GetName and owner:GetName()) or ""
     if owner and (owner.ExhaustionLevelFillBar or owner.ExhaustionTick) then return "xp" end
@@ -120,7 +119,9 @@ function XP.Report()
         local name = (f.GetName and f:GetName()) or (b.owner and b.owner.GetName and b.owner:GetName() and (b.owner:GetName() .. ".StatusBar")) or "?"
         out[#out + 1] = ("%s (%s, %d art%s)"):format(name, b.kind, #(b.artRegions or {}), f.IsShown and (f:IsShown() and "" or ", hidden") or "")
     end
-    return #out > 0 and table.concat(out, "; ") or "none found"
+    local text = #out > 0 and table.concat(out, "; ") or "none found"
+    if #XP.errors > 0 then text = text .. ". Error: " .. XP.errors[#XP.errors] end
+    return text
 end
 
 -- The panel behind a bar, with its accent line and the tenth marks.
@@ -297,12 +298,24 @@ local function unstyle(b)
     if b.owner and type(b.owner.UpdateAll) == "function" then pcall(b.owner.UpdateAll, b.owner) end
 end
 
+-- A bar that trips an error is left to the game from then on, and the error
+-- is reported once (not on every refresh). /ruin xpbar shows it.
+local broken = {}
+XP.errors = {}
 function XP.Refresh()
     if not db then return end
     local on = modern()
     for _, b in ipairs(bars()) do
-        local ok, err = pcall(on and style or unstyle, b)
-        if not ok and ns.ReportError then ns.ReportError(err) end
+        local f = b.bar or b.frame
+        if not broken[f] then
+            local ok, err = pcall(on and style or unstyle, b)
+            if not ok then
+                broken[f] = true
+                XP.errors[#XP.errors + 1] = tostring(err)
+                pcall(unstyle, b)                 -- hand that bar back as it was
+                if ns.ReportError and #XP.errors == 1 then ns.ReportError(err) end
+            end
+        end
     end
 end
 XP.Apply = XP.Refresh
