@@ -20,6 +20,12 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.1", {
+        "New: an Experience Bar row in Settings > Customization > Game Frames dresses the experience and reputation bars in any of RUIN's looks.",
+        "With RUIN Pathfinder: reminders only for quests you can take now, with their earlier quests done.",
+        "With RUIN Exchange: a Waylaid Crates category in the auction house's Buy list, sorted Apprentice to Artisan, lists everything that fills a crate and marks the cheapest. A Fill crates button beside your bags fills each crate with the cheapest bundle you carry.",
+        "With RUIN Exchange: prices use the lowest listing last seen on the auction house, and the deposit follows the game's.",
+    } },
     { "0.9.0", {
         "New: Settings > Customization holds the looks for the minimap, objective tracker, world map and quest log (moved from Pathfinder, so they work without it), plus Pathfinder's tracker and waypoint.",
         "New: a setup guide for guild leaders starting an org. No more \"No player named ... is currently playing\" spam when keys change, and RUIN does less work for each org message.",
