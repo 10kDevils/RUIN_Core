@@ -1151,7 +1151,7 @@ local function buildSettingsPanel(p)
     local disp = Wd.Card(dispPage)
     disp:SetPoint("TOPLEFT", 0, 0)
     disp:SetPoint("RIGHT", dispPage, "RIGHT", 0, 0)
-    disp:SetHeight(176)
+    disp:SetHeight(198)
     settings.dispCard = disp
     local dh = Wd.Header(disp, "Chat and display")
     dh:SetPoint("TOPLEFT", 10, -8)
@@ -1174,6 +1174,10 @@ local function buildSettingsPanel(p)
         function(v) s().plannerTab = v; if v then ns.Planner:AddPage() else ns:Print("The Planner page goes away after /reload.") end end)
     settings.checks[7].tip = "Show Ruinous Forever Planner as a page in the RUIN window when it's installed."
     settings.checks[7]:SetPoint("TOPLEFT", settings.checks[5], "BOTTOMLEFT", 0, -2)
+    settings.checks[9] = Wd.Check(disp, "Say in chat what the mail paid me", function() return s().mailMoney ~= false end,
+        function(v) s().mailMoney = v end)
+    settings.checks[9].tip = "After Open All, or when you close the mailbox, chat says how much gold, silver and copper the letters brought."
+    settings.checks[9]:SetPoint("TOPLEFT", settings.checks[7], "BOTTOMLEFT", 0, -2)
     -- the window's style, on its own row at the foot of the card; it takes a
     -- reload, so a Reload button shows while the choice isn't on yet
     local wl = Wd.Label(disp, Wd.COLORS.dim .. "Window style|r", "GameFontHighlightSmall")

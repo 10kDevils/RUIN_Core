@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **What the mail paid you.** Chat says how much gold, silver and copper your letters brought: once Open All has finished (the game's button or a mail addon's), or when you close the mailbox after taking letters one at a time. Postage and cash on delivery aren't counted. Turn it off in Settings > Options.
+
 ## 0.9.1
 
 - **Experience bar looks.** Settings > Customization > Game Frames has an Experience Bar row: the game's own look, or any of the suite's looks, with a bar in the look's color that deepens toward its start, on a panel rich in the look's color (RUIN's in blue), a mark every tenth, rested experience as a softer band ahead with its marker glowing in the look's color, and the reputation bar to match. All styles includes it.

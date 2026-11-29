@@ -33,6 +33,7 @@ Guild.lua
 People.lua
 Recruit.lua
 Bank.lua
+MailMoney.lua
 Updates.lua
 Setup.lua
 Release.lua
