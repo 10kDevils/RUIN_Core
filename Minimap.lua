@@ -888,17 +888,23 @@ local function fitMap(m, on)
     local k = d / w
     -- a little below the box's middle, so the top strip has its room
     local dy = (BOTM - TOPM) / 2 / k
-    m.ruinPlacing = true
-    m:SetScale(k)
-    m:ClearAllPoints()
-    m:SetPoint("CENTER", cl, "CENTER", 0, dy)
-    m.ruinPlacing = nil
+    -- only when it has changed: scaling the map makes the game redraw it
+    local p1, rel, p2, ox, oy = m:GetPoint(1)
+    local same = math.abs((m:GetScale() or 1) - k) < 0.001 and (m:GetNumPoints() or 0) == 1 and p1 == "CENTER"
+        and rel == cl and math.abs((oy or 0) - dy) < 0.5 and math.abs(ox or 0) < 0.5
+    if not same then
+        m.ruinPlacing = true
+        m:SetScale(k)
+        m:ClearAllPoints()
+        m:SetPoint("CENTER", cl, "CENTER", 0, dy)
+        m.ruinPlacing = nil
+    end
     mapHome.dy = dy
     -- the game lays the map out again now and then: keep it in the box
     if not m.ruinFitHook and hooksecurefunc then
         m.ruinFitHook = true
         hooksecurefunc(m, "SetPoint", function(self)
-            if mapHome and not self.ruinPlacing and modern() then
+            if mapHome and not self.ruinPlacing and modern() and not ns.loading then
                 self.ruinPlacing = true
                 self:ClearAllPoints()
                 self:SetPoint("CENTER", cl, "CENTER", 0, mapHome.dy or 0)
@@ -1090,6 +1096,10 @@ end
 function MM.Apply()
     local m = minimap()
     if not (db and m) then return end
+    -- never during a loading screen: the game is rebuilding the map then
+    if ns.loading then MM.applyWaiting = true; return end
+    MM.applyWaiting = nil
+    if MM.watcher then MM.watcher:Show() end       -- the N and the housing (it stops itself in the game's look)
     local modern = modern()
     for _, r in ipairs(blizzardBits()) do if not (compass.on and r == compassTex()) then dim(r, modern) end end
     for _, b in ipairs(zoomButtons()) do dim(b, modern) end
@@ -1327,8 +1337,12 @@ end
 -- and keep the housing current (ten times a second). Nothing at all in the
 -- game's own look.
 local watcher, since, sinceTick, rotCheck, isRot = nil, 0, 0, 1, false
-local function watch(_, elapsed)
-    if not (db and db.mmStyle ~= "blizzard") then return end
+-- In the game's look and through loading screens it stops (hidden); MM.Apply starts it again.
+local function watch(self, elapsed)
+    if not (db and db.mmStyle ~= "blizzard") or ns.loading then
+        if self and self.Hide then self:Hide() end
+        return
+    end
     elapsed = elapsed or 0
     since, sinceTick, rotCheck = since + elapsed, sinceTick + elapsed, rotCheck + elapsed
     if rotCheck >= 1 then rotCheck = 0; isRot = rotating() end      -- the setting barely changes
@@ -1347,13 +1361,16 @@ function MM.Init(cdb)
     -- minimap then)
     watcher = watcher or CreateFrame("Frame")
     watcher:SetScript("OnUpdate", watch)
+    MM.watcher = watcher
     local f = CreateFrame("Frame")
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
     f:SetScript("OnEvent", function()
-        if db.mmStyle ~= "blizzard" then C_Timer.After(1, MM.Apply) end
+        -- (during a loading screen the world settling applies it)
+        if db.mmStyle ~= "blizzard" and not ns.loading then C_Timer.After(1, MM.Apply) end
     end)
     if db.mmStyle ~= "blizzard" then C_Timer.After(1, MM.Apply) end
+    ns:Subscribe("WORLD_SETTLED", function() if db.mmStyle ~= "blizzard" or MM.applyWaiting then MM.Apply() end end)
     -- Edit Mode resizes and moves the box: fit to it again when it closes
     local em = rawget(_G, "EditModeManagerFrame")
     if type(em) == "table" and em.HookScript then

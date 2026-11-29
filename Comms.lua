@@ -583,7 +583,8 @@ local JOIN_SPACING = 4
 function Comms:JoinChannel(scope)
     local ch = channels[scope]
     if not ch or not ch.name or channelId(scope) then return end
-    -- Never touch channel membership in combat; the upkeep timer retries later.
+    -- Never touch channel membership in combat or during a loading screen; the upkeep timer retries later.
+    if ns.loading then return end
     if InCombatLockdown and InCombatLockdown() then return end
     -- Let the game's own channels (General, Trade...) take the low numbers
     -- first: right after login RUIN waits up to 45 seconds for one of them.
@@ -702,6 +703,7 @@ local swapPending = false
 function Comms:SortChannels()
     local swap = C_ChatInfo and C_ChatInfo.SwapChatChannelsByChannelIndex
     if not swapAllowed or not swap or (InCombatLockdown and InCombatLockdown()) then return false end
+    if ns.loading then return false end      -- the game rejoins its own channels then; sorted once it's over
     local list = channelList()
     for i, ch in ipairs(list) do
         local nxt = list[i + 1]
@@ -756,6 +758,7 @@ end)
 -- Upkeep: rejoin dropped channels, notice new joins, drop stale partials
 ---------------------------------------------------------------------------
 local function upkeep()
+    if ns.loading then return end            -- not through loading screens; runs again once the world is back
     local now = GetTime()
     if not swapPending then Comms:SortChannels() end
     for key, p in pairs(partials) do
@@ -789,6 +792,12 @@ ns:RegisterEvent("CHAT_MSG_ADDON", function(_, ...) Comms:OnAddonMessage(...) en
 do
     local ticker
     local function tick()
+        -- held through loading screens: the queue stops ticking and starts again once the world has settled
+        if ns.loading then
+            if ticker then ticker:Cancel() end
+            ticker = nil
+            return
+        end
         flush()
         if tokens >= TOKEN_CAP and GetTime() >= pauseUntil
            and not queues[1][1] and not queues[2][1] and not queues[3][1] then
@@ -802,3 +811,4 @@ do
 end
 wakeFlush()
 C_Timer.NewTicker(5, upkeep)
+ns:Subscribe("WORLD_SETTLED", function() wakeFlush(); upkeep() end)

@@ -382,7 +382,8 @@ end
 local broken = {}
 XP.errors = {}
 function XP.Refresh()
-    if not db then return end
+    if not db or ns.loading then return end          -- not while a loading screen rebuilds the bars
+    if XP.backstop then XP.backstop:Show() end       -- the look now and then (it stops itself in the game's look)
     local on = modern()
     for _, b in ipairs(bars()) do
         local f = b.bar or b.frame
@@ -434,9 +435,16 @@ function XP.Init(cdb)
         pcall(events.RegisterEvent, events, e)
     end
     events:SetScript("OnEvent", function() if modern() then XP.Refresh() end end)
-    -- the game swaps and lays out its bars on its own: look again now and then (cheap when styled)
+    -- the game swaps and lays out its bars on its own: look again now and then (cheap when styled).
+    -- In the game's look and through loading screens this stops (hidden: events still come);
+    -- XP.Refresh starts it again.
     local since = 0
-    events:SetScript("OnUpdate", function(_, el)
+    XP.backstop = events
+    events:SetScript("OnUpdate", function(self, el)
+        if ns.loading or not modern() then
+            if self and self.Hide then self:Hide() end
+            return
+        end
         since = since + (el or 0)
         if since < 2 then return end
         since = 0
@@ -451,4 +459,5 @@ function XP.Init(cdb)
         end
     end
     if db.xpStyle ~= "blizzard" and C_Timer then C_Timer.After(1, XP.Refresh) end
+    ns:Subscribe("WORLD_SETTLED", function() if modern() then XP.Refresh() end end)
 end

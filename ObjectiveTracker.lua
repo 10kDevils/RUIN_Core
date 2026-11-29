@@ -436,7 +436,10 @@ end
 
 function OT.Apply()
     if not db then return end
-    if modern() then OT.Refresh() else restore() end
+    if modern() then
+        if OT.backstop then OT.backstop:Show() end
+        OT.Refresh()
+    else restore() end
 end
 
 function OT.SetStyle(style)
@@ -459,13 +462,26 @@ function OT.SetAlpha(a)
 end
 
 -- The game rebuilds the tracker as quests change: keep it styled.
+-- The backstop stops (hidden) in the game's look and while a loading screen
+-- rebuilds the tracker; OT.Apply and the world settling start it again.
 local ticker, since = nil, 0
-local function tick(_, elapsed)
+local function tick(self, elapsed)
+    if ns.loading or not modern() then
+        if self and self.Hide then self:Hide() end
+        return
+    end
     since = since + (elapsed or 0)
     if since < 1 then return end            -- the game's Update hook restyles at once; this is a backstop
     since = 0
-    if modern() then OT.Refresh() end
+    OT.Refresh()
 end
+-- restyled once the world has settled after a loading screen
+ns:Subscribe("WORLD_SETTLED", function()
+    if modern() then
+        if ticker then ticker:Show() end
+        OT.Refresh()
+    end
+end)
 
 function OT.Init(cdb)
     db = cdb
@@ -473,9 +489,10 @@ function OT.Init(cdb)
     if type(db.otAlpha) ~= "number" then db.otAlpha = 0.85 end
     ticker = ticker or CreateFrame("Frame")
     ticker:SetScript("OnUpdate", tick)
+    OT.backstop = ticker
     local f = tracker()
     if type(f) == "table" and hooksecurefunc and type(f.Update) == "function" then
-        hooksecurefunc(f, "Update", function() if modern() then OT.Refresh() end end)
+        hooksecurefunc(f, "Update", function() if modern() and not ns.loading then OT.Refresh() end end)
     end
     if db.otStyle ~= "blizzard" and C_Timer then C_Timer.After(1, OT.Apply) end
 end

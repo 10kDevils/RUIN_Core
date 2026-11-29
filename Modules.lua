@@ -26,6 +26,7 @@ API.Widgets = ns.Widgets      -- shared widget kit (Button, Check, EditBox, Cycl
                               -- from level 4 Pill, TagText, Progress, Skin, PALETTE, MARKERS, and from
                               -- level 6 page colors (SchemeOf), MarkChoice, Popover and EditBox placeholders,
                               -- from level 8 Dropdown, WhenPicker and WhenText)
+API.InTransition = function() return ns.loading == true end   -- a loading screen is up, or just ended (level 15)
 API.client = ns.CLIENT        -- "forever" or "retail" (level 4)
 API.Items = ns.Items          -- item names and qualities that survive a cold cache (level 9)
 API.Brand = ns.Brand          -- the RUIN emblem: EMBLEM, TALL, ICON textures and Draw(parent, height, kind) (level 13)

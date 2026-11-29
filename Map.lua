@@ -153,6 +153,7 @@ local drawWorld, drawMinimap
 local function scheduleRedraw()
     if redrawPending then return end
     redrawPending = true
+    if Map.miniDriver then Map.miniDriver:Show() end     -- the minimap pins look again (they stop while there are none)
     C_Timer.After(0.1, function()
         redrawPending = false
         drawWorld()
@@ -556,7 +557,7 @@ drawMinimap = function()
     eachPin(function(_, _, p) if p.minimap ~= false then any = true end end)
     if not any then
         for _, f in ipairs(miniPins) do f:Hide() end
-        return
+        return false
     end
     local pm, px, py = Map:PlayerPos()
     if not pm then
@@ -599,26 +600,54 @@ drawMinimap = function()
         f:Show()
     end)
     for i = used + 1, #miniPins do miniPins[i]:Hide() end
+    return true
 end
 
 -- Minimap pins move with you, so they redraw ten times a second while any exist.
+-- With no pins, or while a loading screen rebuilds the world, the driver stops
+-- (hidden); a pin change or the world settling starts it again.
 local driver = CreateFrame("Frame")
+Map.miniDriver = driver
 local acc = 0
-driver:SetScript("OnUpdate", function(_, elapsed)
+driver:SetScript("OnUpdate", function(self, elapsed)
+    if ns.loading then self:Hide(); return end            -- the world is being rebuilt
     acc = acc + (elapsed or 0)
     if acc < 0.1 then return end
     acc = 0
-    local ok, err = pcall(drawMinimap)
-    if not ok then ns:Debug("minimap pins: " .. tostring(err)) end
+    local ok, res = pcall(drawMinimap)
+    if not ok then ns:Debug("minimap pins: " .. tostring(res))
+    elseif res == false then self:Hide() end
 end)
+ns:Subscribe("WORLD_SETTLED", function() driver:Show() end)
 
 ns:Subscribe("LOGIN", function()
-    hookWorldMap()
-    -- Alpha and text of pins change with age; keep an open world map current.
-    C_Timer.NewTicker(1, function()
+    -- Alpha and text of pins change with age; keep an open world map current
+    -- (once a second, only while it's open).
+    local ticker
+    local function stop() if ticker then ticker:Cancel(); ticker = nil end end
+    local function start()
+        if ticker then return end
+        ticker = C_Timer.NewTicker(1, function()
+            if WorldMapFrame and WorldMapFrame:IsShown() then drawWorld() else stop() end
+        end)
+    end
+    local function hook()
+        if Map.mapTicking or not WorldMapFrame then return end
+        Map.mapTicking = true
         hookWorldMap()
-        if WorldMapFrame and WorldMapFrame:IsShown() then drawWorld() end
-    end)
+        WorldMapFrame:HookScript("OnShow", start)
+        WorldMapFrame:HookScript("OnHide", stop)
+        if WorldMapFrame:IsShown() then start() end
+    end
+    hook()
+    -- the world map can be made later: look for it once a second until it's there
+    if not Map.mapTicking then
+        local wait
+        wait = C_Timer.NewTicker(1, function()
+            hook()
+            if Map.mapTicking and wait then wait:Cancel(); wait = nil end
+        end)
+    end
 end)
 
 Map.Redraw = function() drawWorld(); drawMinimap() end

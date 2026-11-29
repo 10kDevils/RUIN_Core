@@ -141,6 +141,48 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 ---------------------------------------------------------------------------
+-- Loading screens (boats, zeppelins, portals, instances): from the moment the
+-- world starts to go until it has been back for a couple of seconds, RUIN
+-- leaves the minimap, the experience bar and its pins alone and holds its
+-- messages, so nothing of the suite's touches the game while it rebuilds the
+-- world. WORLD_SETTLED fires when it's over.
+ns.loading = false
+do
+    local backAt, turn = 0, 0
+    local released            -- the safety net let go while the game hadn't said the world was back
+    local function settle(fallback)
+        backAt = GetTime() + 2
+        local mine = turn
+        C_Timer.After(2, function()
+            -- not if another loading screen began since, or the world came back again later
+            if ns.loading and turn == mine and GetTime() >= backAt - 0.01 then
+                ns.loading = false
+                released = fallback
+                ns:FireSpread("WORLD_SETTLED")
+            end
+        end)
+    end
+    local function back()
+        -- the world really is back after the safety net let go (a very long
+        -- loading screen): hold for the usual moment again and settle once more
+        if released then released = nil; ns.loading = true end
+        settle()
+    end
+    local function going()
+        ns.loading = true; turn = turn + 1; released = nil
+        -- safety net: if the game never says the world is back (an aborted
+        -- transfer, events out of order), stop holding things after two minutes
+        local mine = turn
+        C_Timer.After(120, function() if ns.loading and turn == mine then settle(true) end end)
+    end
+    ns:RegisterEvent("PLAYER_LEAVING_WORLD", going)
+    ns:RegisterEvent("LOADING_SCREEN_ENABLED", going)
+    ns:RegisterEvent("PLAYER_ENTERING_WORLD", back)
+    ns:RegisterEvent("LOADING_SCREEN_DISABLED", back)
+end
+function ns:InTransition() return ns.loading == true end
+
+---------------------------------------------------------------------------
 -- What you let RUIN share about you (Settings > Display > What RUIN shares
 -- about you): "zone", "recipes", "prices", "loot", "quests", "atlas". On
 -- unless turned off.
@@ -165,6 +207,25 @@ function ns:Fire(name, ...)
         local ok, err = pcall(list[i], ...)
         if not ok then report(err) end
     end
+end
+
+-- The same, one listener a frame: the catch-up work after a loading screen
+-- (channels, minimap, bars, tracker, pins) is spread over the first few
+-- frames back instead of all landing in one. If another loading screen starts
+-- part way, the rest wait for the next time the world settles.
+function ns:FireSpread(name, ...)
+    local list = callbacks[name]
+    if not list then return end
+    local n, args = #list, { n = select("#", ...), ... }
+    local i = 0
+    local function step()
+        i = i + 1
+        if i > n or ns.loading then return end
+        local ok, err = pcall(list[i], unpack(args, 1, args.n))
+        if not ok then report(err) end
+        if i < n then C_Timer.After(0, step) end
+    end
+    step()
 end
 
 ---------------------------------------------------------------------------
