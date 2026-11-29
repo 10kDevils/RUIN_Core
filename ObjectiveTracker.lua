@@ -428,10 +428,82 @@ local function restore()
     for t, was in pairs(checks) do unskinCheck(t, was) end
     checks = {}
     -- the game repaints its own colors on its next update: ask for one now
+    OT.AskUpdate()
+end
+
+-- Ask the game to redraw its tracker (out of combat only: its item buttons
+-- are protected then).
+function OT.AskUpdate()
+    if InCombatLockdown and InCombatLockdown() then OT.afterCombat = true; return false end
+    local f = tracker()
     local mgr = rawget(_G, "ObjectiveTrackerManager")
     if type(mgr) == "table" and mgr.UpdateAll then pcall(mgr.UpdateAll, mgr)
     elseif type(f) == "table" and f.Update then pcall(f.Update, f)
-    elseif ObjectiveTracker_Update then pcall(ObjectiveTracker_Update) end
+    elseif rawget(_G, "ObjectiveTracker_Update") then pcall(ObjectiveTracker_Update) end
+    OT.asked = (OT.asked or 0) + 1
+    return true
+end
+
+---------------------------------------------------------------------------
+-- Keeping it current: the game doesn't always redraw the tracker when a
+-- watched quest moves on (a kill, a loot, a finished objective). After quest
+-- news, RUIN compares what the watched quests say now with what it saw
+-- last; when that changed, it asks the game for one redraw (once per burst,
+-- in any look, out of combat or right after it).
+---------------------------------------------------------------------------
+local lastSig
+local function watched()
+    local out = {}
+    local QL = rawget(_G, "C_QuestLog")
+    if QL and QL.GetNumQuestWatches and QL.GetQuestIDForQuestWatchIndex then
+        for i = 1, QL.GetNumQuestWatches() or 0 do out[#out + 1] = QL.GetQuestIDForQuestWatchIndex(i) end
+    elseif GetNumQuestWatches and GetQuestIndexForWatch and GetQuestLogTitle then
+        for i = 1, GetNumQuestWatches() or 0 do
+            local idx = GetQuestIndexForWatch(i)
+            local id = idx and select(8, GetQuestLogTitle(idx))
+            if id then out[#out + 1] = id end
+        end
+    end
+    return out
+end
+-- what the watched quests say: each one's objectives, counts and whether it's done
+function OT.Signature()
+    local QL = rawget(_G, "C_QuestLog")
+    local parts = {}
+    for _, q in ipairs(watched()) do
+        parts[#parts + 1] = tostring(q)
+        if QL and QL.IsComplete and QL.IsComplete(q) then parts[#parts + 1] = "!" end
+        local objs = QL and QL.GetQuestObjectives and QL.GetQuestObjectives(q)
+        for _, o in ipairs(type(objs) == "table" and objs or {}) do
+            parts[#parts + 1] = tostring(o.numFulfilled or "") .. "/" .. tostring(o.numRequired or "") .. (o.finished and "+" or "")
+        end
+    end
+    return table.concat(parts, ",")
+end
+local queued = false
+function OT.QuestNews()
+    if queued then return end
+    queued = true
+    C_Timer.After(0.3, function()
+        queued = false
+        if ns.loading then return end
+        local f = tracker()
+        if not (type(f) == "table" and f.IsShown and f:IsShown()) then return end
+        local sig = OT.Signature()
+        if sig == lastSig and not OT.afterCombat then return end
+        if OT.AskUpdate() then lastSig, OT.afterCombat = sig, nil end
+    end)
+end
+do
+    local ev = CreateFrame("Frame")
+    for _, e in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED",
+                         "QUEST_TURNED_IN", "QUEST_WATCH_LIST_CHANGED", "PLAYER_REGEN_ENABLED" }) do pcall(ev.RegisterEvent, ev, e) end
+    ev:SetScript("OnEvent", function(_, event, unit)
+        if event == "UNIT_QUEST_LOG_CHANGED" and unit ~= "player" then return end
+        if event == "PLAYER_REGEN_ENABLED" and not OT.afterCombat then return end
+        OT.QuestNews()
+    end)
+    OT.events = ev
 end
 
 function OT.Apply()
@@ -473,7 +545,7 @@ local function tick(self, elapsed)
     since = since + (elapsed or 0)
     if since < 1 then return end            -- the game's Update hook restyles at once; this is a backstop
     since = 0
-    OT.Refresh()
+    pcall(OT.Refresh)
 end
 -- restyled once the world has settled after a loading screen
 ns:Subscribe("WORLD_SETTLED", function()
@@ -492,7 +564,8 @@ function OT.Init(cdb)
     OT.backstop = ticker
     local f = tracker()
     if type(f) == "table" and hooksecurefunc and type(f.Update) == "function" then
-        hooksecurefunc(f, "Update", function() if modern() and not ns.loading then OT.Refresh() end end)
+        -- a RUIN error must never break the game's own update: always caught
+        hooksecurefunc(f, "Update", function() if modern() and not ns.loading then pcall(OT.Refresh) end end)
     end
     if db.otStyle ~= "blizzard" and C_Timer then C_Timer.After(1, OT.Apply) end
 end

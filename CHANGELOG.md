@@ -4,6 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
+- **The objective tracker keeps up.** After a kill, a loot or a finished objective, RUIN checks what your watched quests say against what it saw last and, when they moved on, asks the game to redraw its tracker (once per burst, in any look; never in combat, so right after it). A RUIN error while restyling the tracker can no longer interrupt the game's own update.
 - **Lighter minimap pins and arrow.** Pins are redrawn only when they change, and the arrow's position maths reuses its working data instead of making new data every frame.
 - **What the mail paid you.** Chat says how much gold, silver and copper your letters brought: once Open All has finished (the game's button or a mail addon's), or when you close the mailbox after taking letters one at a time. Postage and cash on delivery aren't counted. Turn it off in Settings > Options.
 - **Hands off during loading screens.** From the moment a boat, zeppelin, portal or instance loading screen starts until a couple of seconds after you arrive, the suite leaves the minimap, the experience bar, the quest tracker and map pins alone and holds its messages; it catches up once you're there. The minimap is only rescaled when its size has actually changed, and timers that had nothing to do (the world map's with the map closed, the minimap's and the bars' in the game's own look) stop instead of ticking.
