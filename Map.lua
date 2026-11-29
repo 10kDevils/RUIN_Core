@@ -56,13 +56,31 @@ end
 
 -- A map point in world yards: continent, north, west (the game's own world
 -- coordinates). nil when the client can't place it.
+-- The arrow asks 20 times a second and the minimap pins 10 times a second
+-- (twice per pin), so a point's answer is kept (it never changes: the world
+-- doesn't move) in a small ring of the last few points asked, and the point is
+-- handed to the game in one reused vector rather than a new one each time
+-- (each new vector, and the game's answer, is garbage for the collector).
+local wpRing = { n = 0, size = 8, map = {}, x = {}, y = {}, cont = {}, wx = {}, wy = {} }
+Map.worldPosRing = wpRing
 function Map:WorldPos(map, x, y)
     if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
-    local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    local R = wpRing
+    for i = 1, R.size do
+        if R.map[i] == map and R.x[i] == x and R.y[i] == y then return R.cont[i], R.wx[i], R.wy[i] end
+    end
+    local v = R.vec
+    if not v then v = CreateVector2D(x, y); R.vec = v
+    elseif v.SetXY then v:SetXY(x, y)
+    else v.x, v.y = x, y end
+    local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, map, v)
     if not ok or not cont or not pos then return nil end
     local wx, wy = pos.x, pos.y
     if pos.GetXY then wx, wy = pos:GetXY() end
     if type(wx) ~= "number" or type(wy) ~= "number" then return nil end
+    local i = R.n % R.size + 1
+    R.n = i
+    R.map[i], R.x[i], R.y[i], R.cont[i], R.wx[i], R.wy[i] = map, x, y, cont, wx, wy
     return cont, wx, wy
 end
 
@@ -151,6 +169,7 @@ local redrawPending = false
 local drawWorld, drawMinimap
 
 local function scheduleRedraw()
+    Map.pinGen = (Map.pinGen or 0) + 1      -- a pin changed: the minimap pins are dressed again
     if redrawPending then return end
     redrawPending = true
     if Map.miniDriver then Map.miniDriver:Show() end     -- the minimap pins look again (they stop while there are none)
@@ -553,8 +572,13 @@ end
 
 drawMinimap = function()
     if not Minimap or (Minimap.IsVisible and not Minimap:IsVisible()) then return end
+    -- (plain loops over the pins, not eachPin: this runs ten times a second and
+    -- a new function each time is garbage)
     local any = false
-    eachPin(function(_, _, p) if p.minimap ~= false then any = true end end)
+    for _, pins in pairs(Map.owners) do
+        for _, p in pairs(pins) do if p.minimap ~= false then any = true; break end end
+        if any then break end
+    end
     if not any then
         for _, f in ipairs(miniPins) do f:Hide() end
         return false
@@ -570,35 +594,44 @@ drawMinimap = function()
     if type(facing) ~= "number" or (issecretvalue and issecretvalue(facing)) then facing = 0 end
     local cf, sf = math.cos(facing), math.sin(facing)
     local used = 0
-    eachPin(function(_, _, p)
-        if p.minimap == false then return end
-        local east, north, dist = Map:Offset(p.map, p.x, p.y, pm, px, py)
-        if not dist then return end
-        local right, up = east, north
-        if facing ~= 0 then
-            right = east * cf + north * sf
-            up = -east * sf + north * cf
+    for _, pins in pairs(Map.owners) do
+        for _, p in pairs(pins) do
+            local east, north, dist
+            if p.minimap ~= false then east, north, dist = Map:Offset(p.map, p.x, p.y, pm, px, py) end
+            if dist then
+                local right, up = east, north
+                if facing ~= 0 then
+                    right = east * cf + north * sf
+                    up = -east * sf + north * cf
+                end
+                local mx, my = right / radius * half, up / radius * half
+                local edge = dist > radius
+                if edge then
+                    local k = (half - 6) / math.sqrt(mx * mx + my * my)
+                    mx, my = mx * k, my * k
+                end
+                used = used + 1
+                local f = miniPins[used]
+                if not f then
+                    f = makePin(Minimap)
+                    miniPins[used] = f
+                end
+                f.zoomTo = nil
+                -- the same pin at the same size as last time (nothing changed since):
+                -- only its place moves, so its look isn't set again ten times a second
+                local size = edge and 10 or 14
+                if f.pin ~= p or f.dressSize ~= size or f.dressGen ~= Map.pinGen then
+                    dressPin(f, p, size)
+                    if edge then f:SetAlpha((p.alpha or 1) * 0.6) end
+                    f.dressSize, f.dressGen = size, Map.pinGen
+                end
+                f:ClearAllPoints()
+                f:SetPoint("CENTER", Minimap, "CENTER", mx, my)
+                f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
+                f:Show()
+            end
         end
-        local px, py = right / radius * half, up / radius * half
-        local edge = dist > radius
-        if edge then
-            local k = (half - 6) / math.sqrt(px * px + py * py)
-            px, py = px * k, py * k
-        end
-        used = used + 1
-        local f = miniPins[used]
-        if not f then
-            f = makePin(Minimap)
-            miniPins[used] = f
-        end
-        f.zoomTo = nil
-        dressPin(f, p, edge and 10 or 14)
-        if edge then f:SetAlpha((p.alpha or 1) * 0.6) end
-        f:ClearAllPoints()
-        f:SetPoint("CENTER", Minimap, "CENTER", px, py)
-        f:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
-        f:Show()
-    end)
+    end
     for i = used + 1, #miniPins do miniPins[i]:Hide() end
     return true
 end
