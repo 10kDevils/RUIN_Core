@@ -13,10 +13,22 @@ ns.Widgets = W
 ---------------------------------------------------------------------------
 W.TIP_WIDTH = 42          -- characters per line, about 230 pixels
 
--- Break text onto lines of about n characters (color codes don't count),
--- as an even block: the fewest lines it needs, each about as long as the
--- others, and never one word alone on the last line when it can be helped.
-local function seenLen(w) return #(w:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+-- Break text onto lines of about n characters (color codes don't count, an
+-- icon counts as two, a link as the name it shows), as an even block: the
+-- fewest lines it needs, each about as long as the others, and never one
+-- word alone on the last line when it can be helped. A link or an icon is
+-- never broken across lines.
+local function seenLen(w)
+    w = w:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    w = w:gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", "..")
+    return #w:gsub("\1", " ")
+end
+W.SeenLen = seenLen
+-- spaces inside a link's name (or an icon) kept from splitting it
+local function protect(text)
+    return (text:gsub("|H.-|h.-|h", function(l) return (l:gsub(" ", "\1")) end):gsub("|T.-|t", function(t) return (t:gsub(" ", "\1")) end))
+end
+local function unprotect(text) return (text:gsub("\1", " ")) end
 local function greedy(words, lens, w)
     local lines, cur, len = {}, {}, 0
     for k, word in ipairs(words) do
@@ -40,7 +52,7 @@ local function balance(para, n)
         total = total + 1 + lens[#lens]
     end
     if #words == 0 then return "" end
-    if total <= n then return table.concat(words, " ") end
+    if total <= n then return para end              -- fits: as written, spacing and all
     local widest = 0
     for _, l in ipairs(lens) do widest = math.max(widest, l) end
     local best, bestScore
@@ -71,7 +83,7 @@ function W.Wrap(text, n)
     if type(text) ~= "string" then return text end
     n = n or W.TIP_WIDTH
     local out = {}
-    for para in (text .. "\n"):gmatch("(.-)\n") do out[#out + 1] = balance(para, n) end
+    for para in (protect(text) .. "\n"):gmatch("(.-)\n") do out[#out + 1] = unprotect(balance(para, n)) end
     return table.concat(out, "\n")
 end
 
@@ -108,7 +120,7 @@ local function rewrap(tt)
         for _, side in ipairs({ "Left", "Right" }) do
             local fs = name and rawget(_G, name .. "Text" .. side .. i)
             local text = fs and fs.GetText and fs:GetText()
-            if type(text) == "string" and #text > W.TIP_WIDTH then
+            if type(text) == "string" and #text > W.TIP_WIDTH and seenLen(text) > W.TIP_WIDTH then
                 local wrapped = W.Wrap(text)
                 if wrapped ~= text then fs:SetText(wrapped); changed = true end
                 -- the widest of our lines: the tooltip is made that wide, so
