@@ -309,9 +309,12 @@ end
 
 local function seen(online, lastOnline)
     if online then return GREEN .. "online|r" end
-    if type(lastOnline) == "number" and lastOnline > 0 then return GREY .. "seen " .. Wd.Ago(math.max(60, now() - lastOnline)) .. "|r" end
+    -- lastOnline is how long ago they were on, in seconds (the roster's "last online"), not a time of day
+    if type(lastOnline) == "number" and lastOnline >= 0 then return GREY .. "seen " .. Wd.Ago(math.max(60, lastOnline)) .. "|r" end
     return GREY .. "offline|r"
 end
+
+Census.Seen = seen
 
 function ns.GuildUI.BuildCensus(page)
     ui.page = page

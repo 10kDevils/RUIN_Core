@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Guild master's last-on is right.** The Census showed guild masters as seen thousands of days ago; it now reads how long since they were on.
+
 ## 0.9.2
 
 - **Tidier tooltips.** Lines with coin icons or item links are measured by what you see, so a short line like "One craft: 36s 58c" no longer breaks after every coin, and a link is never split across lines.
