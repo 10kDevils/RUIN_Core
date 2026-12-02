@@ -20,6 +20,13 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.2", {
+        "New: chat tells you how much gold your mail brought, after Open All or when you close the mailbox. Turn it off in Settings > Options.",
+        "Steadier on boats, zeppelins and portals: RUIN stays hands-off during loading screens and catches up once you arrive. The quest tracker keeps up after kills and loot, and tooltips no longer break lines at coin icons or links.",
+        "With RUIN Finder: a Flags tab. Flag a Ninja, Quitter, Scrub or Toxic player for the whole org, and get a chat line, window, sound and frame glow when you group with one.",
+        "With RUIN Exchange: tooltips show the average price you paid for what you hold.",
+        "With RUIN Pathfinder: eight Fastest routes from 10 to 60, and no reminders for hand-in-only quests.",
+    } },
     { "0.9.1", {
         "New: an Experience Bar row in Settings > Customization > Game Frames dresses the experience and reputation bars in any of RUIN's looks.",
         "With RUIN Pathfinder: reminders only for quests you can take now, with their earlier quests done.",

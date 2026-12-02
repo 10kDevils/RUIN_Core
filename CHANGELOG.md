@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.2
 
 - **Tidier tooltips.** Lines with coin icons or item links are measured by what you see, so a short line like "One craft: 36s 58c" no longer breaks after every coin, and a link is never split across lines.
 - **The objective tracker keeps up.** After a kill, a loot or a finished objective, RUIN checks what your watched quests say against what it saw last and, when they moved on, asks the game to redraw its tracker (once per burst, in any look; never in combat, so right after it). A RUIN error while restyling the tracker can no longer interrupt the game's own update.
