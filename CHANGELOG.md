@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.3
 
 - **Guild master's last-on is right.** The Census showed guild masters as seen thousands of days ago; it now reads how long since they were on.
 

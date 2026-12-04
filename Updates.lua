@@ -20,6 +20,11 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.3", {
+        "The Census shows how long ago each guild master was on.",
+        "With RUIN Codex: at level 60, pick BiS, 2nd BiS, 3rd BiS, 4th BiS or 5th BiS, and every slot and your character switch to that pick.",
+        "With RUIN Codex: Best in Slot lists only gear you can get now. Onyxia's Lair, Barrow Deeps and Hyjal Summit join on 9 December.",
+    } },
     { "0.9.2", {
         "New: chat tells you how much gold your mail brought, after Open All or when you close the mailbox. Turn it off in Settings > Options.",
         "Steadier on boats, zeppelins and portals: RUIN stays hands-off during loading screens and catches up once you arrive. The quest tracker keeps up after kills and loot, and tooltips no longer break lines at coin icons or links.",
