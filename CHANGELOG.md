@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **The Planner page in the RUIN style.** Ruinous Forever Planner's pages now sit on a card with section headings and the accent rule, labels like "Suggested:" leading their text, warnings on an amber strip and the gear candidate you're on marked; in the Blizzard style they take the game's look. Works with Ruinous Forever Planner 0.23.5.
+
 ## 0.9.3
 
 - **Guild master's last-on is right.** The Census showed guild masters as seen thousands of days ago; it now reads how long since they were on.
