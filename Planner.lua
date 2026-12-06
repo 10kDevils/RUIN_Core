@@ -31,6 +31,7 @@ local CLASS_NAMES = { DRUID = "Druid", HUNTER = "Hunter", MAGE = "Mage", PALADIN
 local SHARE_GAP, KEEP = 60, 3 * 3600
 
 local ui = { more = "Class quests" }
+Planner.UI = ui
 local peers = {}                -- name -> { t, c, s, l, g = { { a, i, n } } }
 local lastSig, lastSent = nil, -999
 
@@ -314,25 +315,157 @@ local function refreshSoon() C_Timer.After(0.1, function() Planner:Refresh() end
 
 local function act(fn) return function(...) local P = Planner:P(); if P and Planner:Ready() then call(fn, P, ...); refreshSoon() end end end
 
+-- The planner's lines, drawn the RUIN way: its headings ("NEXT ACTION |
+-- current character", gold lines) as section headings with the accent rule,
+-- "SUGGESTED: ..." as a label and its text, warnings on an amber strip,
+-- the candidate you're on marked, the rest as body text. Every word is the
+-- planner's; only the look is RUIN's (or the game's, in the Blizzard style).
+local function strip(t) return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
+local KEEP_CASE = { XP = "XP", PVE = "PvE", PVP = "PvP", BIS = "BiS", AH = "AH", DPS = "DPS", AOE = "AoE", UI = "UI" }
+local function titleCase(t)
+    local out = t:lower():gsub("^%l", string.upper)
+    return (out:gsub("%a+", function(w) return KEEP_CASE[w:upper()] or w end))
+end
+
+-- what kind of line this is, and its parts
+local function classify(line)
+    local plain = strip(line)
+    if plain:match("^%s*$") then return "gap" end
+    if line:find("^|cfff2bf3f") then return "warn", plain end
+    if line:find("^|cfff26659") then return "bad", plain end
+    -- "NEXT ACTION | current character": a heading and its note
+    local head, note = plain:match("^([%u%d][%u%d%s%+%-/&']+[%u%d])%s*|%s*(.+)$")
+    if head and #head >= 4 then return "head", titleCase(head), note end
+    -- a whole gold line is a heading (with a dim note after it, if any)
+    local g, rest = line:match("^|cffe6b862([^|]+)|r%s*(.*)$")
+    if g and not line:find("^|cffe6b862> ") then return "head", g, strip(rest) end
+    -- "SUGGESTED: Refresh gear": a label and its text
+    local key, text = plain:match("^([%u][%u%s/]+[%u]):%s*(.+)$")
+    if key and #key >= 3 then return "key", titleCase(key), text end
+    if line:find("^|cffe6b862> ") then return "pick", line end
+    if line:find("^|cff95a6bf") then return "dim", line end
+    return "body", line
+end
+Planner.Classify = classify
+
 local function buildText(parent)
-    local sf = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate")
+    local card = Wd.Card(parent)
+    local sf = CreateFrame("ScrollFrame", nil, card, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", 10, -10)
+    sf:SetPoint("BOTTOMRIGHT", -28, 8)
     local child = CreateFrame("Frame", nil, sf)
     child:SetSize(700, 10)
     sf:SetScrollChild(child)
-    local fs = Wd.Label(child, "", "GameFontHighlightSmall")
-    fs:SetPoint("TOPLEFT", 4, -4)
-    fs:SetWidth(690)
-    fs:SetJustifyH("LEFT"); fs:SetJustifyV("TOP")
-    if fs.SetSpacing then fs:SetSpacing(3) end
     sf:EnableMouseWheel(true)
-    return { frame = sf, child = child, text = fs }
+    if Wd.SmoothScroll then Wd.SmoothScroll(sf, 72) end
+    if Wd.ScrollDressing then Wd.ScrollDressing(sf, child) end
+    local view = { card = card, frame = sf, child = child, rows = {} }
+    -- the text of every line, for tests and copy
+    view.text = { GetText = function() return view.all or "" end, SetWidth = function() end }
+    return view
 end
 
+local function row(view, i)
+    local r = view.rows[i]
+    if r then return r end
+    r = {}
+    r.fs = view.child:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.fs:SetJustifyH("LEFT"); r.fs:SetJustifyV("TOP")
+    if r.fs.SetSpacing then r.fs:SetSpacing(2) end
+    r.note = view.child:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    r.note:SetJustifyH("LEFT")
+    r.note:SetWordWrap(false)
+    r.rule = view.child:CreateTexture(nil, "ARTWORK")
+    r.rule:SetSize(28, 2)
+    r.bar = view.child:CreateTexture(nil, "BACKGROUND")
+    r.bar:SetPoint("TOPLEFT", r.fs, "TOPLEFT", -8, 3)
+    r.bar:SetPoint("BOTTOMLEFT", r.fs, "BOTTOMLEFT", -8, -3)
+    r.edge = view.child:CreateTexture(nil, "ARTWORK")
+    r.edge:SetWidth(2)
+    r.edge:SetPoint("TOPLEFT", r.bar, "TOPLEFT")
+    r.edge:SetPoint("BOTTOMLEFT", r.bar, "BOTTOMLEFT")
+    view.rows[i] = r
+    return r
+end
+
+local FONT = { head = "GameFontNormal", key = "GameFontHighlightSmall", body = "GameFontHighlightSmall",
+               dim = "GameFontHighlightSmall", pick = "GameFontHighlightSmall", warn = "GameFontHighlightSmall", bad = "GameFontHighlightSmall" }
+
 local function setText(view, lines)
-    view.text:SetWidth(math.max(200, (view.frame:GetWidth() or 700) - 10))
-    view.text:SetText(table.concat(lines, "\n"))
-    view.child:SetWidth(math.max(200, (view.frame:GetWidth() or 700) - 4))
-    view.child:SetHeight(math.max(10, (view.text:GetStringHeight() or 10) + 12))
+    view.all = table.concat(lines, "\n")
+    local width = math.max(200, (view.frame:GetWidth() or 700) - 4)
+    view.child:SetWidth(width)
+    local blizz = Wd.Blizz and Wd.Blizz()
+    local accent = Wd.SchemeOf and Wd.SchemeOf(view.child).accent or { 0.33, 0.72, 0.85 }
+    local y, n, prev = -4, 0, nil
+    for _, line in ipairs(lines) do
+        local kind, a, b = classify(line)
+        if kind == "gap" then
+            if prev and prev ~= "gap" then y = y - 6 end
+        else
+            n = n + 1
+            local r = row(view, n)
+            local fs = r.fs
+            fs:SetFontObject(FONT[kind] or "GameFontHighlightSmall")
+            fs:ClearAllPoints()
+            r.note:Hide(); r.rule:Hide(); r.bar:Hide(); r.edge:Hide()
+            local x, w = 4, width - 8
+            if kind == "head" then
+                if prev and prev ~= "gap" then y = y - 6 end
+                if n > 1 then y = y - 6 end
+                fs:SetText(C.gold .. clean(a) .. "|r")
+                fs:SetPoint("TOPLEFT", x, y)
+                fs:SetWidth(0); fs:SetWordWrap(false)
+                if b and b ~= "" then
+                    r.note:SetText(clean(b))
+                    r.note:ClearAllPoints()
+                    r.note:SetPoint("BOTTOMLEFT", fs, "BOTTOMRIGHT", 8, 1)
+                    r.note:SetPoint("RIGHT", view.child, "RIGHT", -6, 0)
+                    r.note:Show()
+                end
+                if not blizz then
+                    r.rule:SetColorTexture(accent[1], accent[2], accent[3], 0.9)
+                    r.rule:ClearAllPoints()
+                    r.rule:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3)
+                    r.rule:Show()
+                end
+                y = y - 22
+            else
+                if kind == "warn" or kind == "bad" or kind == "pick" then x, w = 14, width - 20 end
+                fs:SetWordWrap(true)
+                fs:SetWidth(w)
+                if kind == "key" then
+                    fs:SetText(C.gold .. clean(a) .. ":|r  " .. C.white .. clean(b) .. "|r")
+                elseif kind == "warn" then
+                    fs:SetText(C.warn .. clean(a) .. "|r")
+                elseif kind == "bad" then
+                    fs:SetText(C.bad .. clean(a) .. "|r")
+                elseif kind == "pick" then
+                    fs:SetText((line:gsub("^|cffe6b862> |r", "")))
+                else
+                    fs:SetText(a)
+                end
+                fs:SetPoint("TOPLEFT", x, y)
+                if kind == "warn" or kind == "bad" or kind == "pick" then
+                    local c = kind == "warn" and { 0.95, 0.75, 0.25 } or kind == "bad" and { 0.95, 0.40, 0.35 } or accent
+                    r.bar:SetColorTexture(c[1], c[2], c[3], blizz and 0.10 or 0.12)
+                    r.edge:SetColorTexture(c[1], c[2], c[3], 0.9)
+                    r.bar:SetPoint("RIGHT", view.child, "RIGHT", -2, 0)
+                    r.bar:Show(); r.edge:Show()
+                end
+                local h = tonumber(fs.GetStringHeight and fs:GetStringHeight()) or 12
+                y = y - math.max(12, h) - ((kind == "warn" or kind == "bad" or kind == "pick") and 10 or 4)
+            end
+            fs:Show()
+        end
+        prev = kind
+    end
+    for i = n + 1, #view.rows do
+        local r = view.rows[i]
+        r.fs:Hide(); r.note:Hide(); r.rule:Hide(); r.bar:Hide(); r.edge:Hide()
+    end
+    view.child:SetHeight(math.max(10, -y + 8))
     if Wd.FitScrollBar then Wd.FitScrollBar(view.frame) end
 end
 
@@ -383,8 +516,8 @@ local function buildPage(panel)
     ui.info:SetWordWrap(false)
 
     ui.view = buildText(body)
-    ui.view.frame:SetPoint("TOPLEFT", 0, -46)
-    ui.view.frame:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -24, 64)
+    ui.view.card:SetPoint("TOPLEFT", 0, -50)
+    ui.view.card:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 66)
 
     -- Org goals list (the Org tab)
     ui.org = Wd.List(body, 22, function(row)
@@ -415,7 +548,7 @@ local function buildPage(panel)
             row.btn:SetScript("OnClick", function() if ChatFrame_SendTell then ChatFrame_SendTell(p.name) end end)
         end
     end)
-    ui.org.frame:SetPoint("TOPLEFT", 0, -46)
+    ui.org.frame:SetPoint("TOPLEFT", 0, -50)
     ui.org.frame:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", -24, 124)
     ui.shareCheck = Wd.Check(body, "Share my group goals with the org", function() return not (ns.db and ns.db.settings.plannerShare == false) end,
         function(v) ns.db.settings.plannerShare = v and true or false; if v then Planner:Share(true) end end)
@@ -517,7 +650,7 @@ function Planner:Refresh()
     for _, f in ipairs({ ui.class, ui.spec, ui.context, ui.mode, ui.scan }) do f:SetEnabled(ready and true or false) end
     if not ready then
         ui.info:SetText("")
-        ui.org.frame:Hide(); ui.shareCheck:Hide(); ui.partyCheck:Hide(); ui.postCheck:Hide(); ui.view.frame:Show()
+        ui.org.frame:Hide(); ui.shareCheck:Hide(); ui.partyCheck:Hide(); ui.postCheck:Hide(); ui.view.card:Show()
         setText(ui.view, { P and ("The planner isn't ready: " .. clean(P.dbError or "log in fully, then open this page again.")) or "Ruinous Forever Planner isn't loaded." })
         for _, b in ipairs({ ui.primary, ui.prev, ui.next, ui.done, ui.price, ui.targets, ui.catalogue, ui.settings, ui.dungeon, ui.route, ui.waypoint }) do b:Hide() end
         return
@@ -531,7 +664,7 @@ function Planner:Refresh()
         P.profileDetection and ("  ·  " .. clean(P.profileDetection)) or ""))
 
     local org = tab == "Org"
-    ui.org.frame:SetShown(org); ui.shareCheck:SetShown(org); ui.partyCheck:SetShown(org); ui.postCheck:SetShown(org); ui.view.frame:SetShown(not org)
+    ui.org.frame:SetShown(org); ui.shareCheck:SetShown(org); ui.partyCheck:SetShown(org); ui.postCheck:SetShown(org); ui.view.card:SetShown(not org)
     if org then ui.partyCheck:Refresh(); ui.postCheck:Refresh() end
     ui.primary:SetShown(not org)
     ui.primary:SetText(page == "Now" and "Pin next action" or page == "Sell" and "Sell estimates" or page == "Class quests" and "Track class quest"
