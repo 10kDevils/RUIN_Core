@@ -20,6 +20,14 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.5", {
+        "New: a recap of the org's week on your first login each Monday (/ruin recap), a guided tour of RUIN for new members (/ruin tour), and a newcomer checklist for officers (Guild > Welcome).",
+        "The Planner page in RUIN's style, a tidier Options page (About is under Feedback now), and steadier auction house prices for bags and other commodities.",
+        "With RUIN Muster: raid readiness (Plan > Readiness), a reminder the day before a raid, the Wishlist (Loot > Wishlist), and Most Wanted now catches you up on the whole org's kills and deaths.",
+        "With RUIN Codex: raid loot wishlists from your BiS picks, shown on item tooltips.",
+        "With RUIN Exchange: the lowest price that sells at no loss, and crafts that make money.",
+        "With RUIN Pathfinder: the Group tab, for quests with your party.",
+    } },
     { "0.9.3", {
         "The Census shows how long ago each guild master was on.",
         "With RUIN Codex: at level 60, pick BiS, 2nd BiS, 3rd BiS, 4th BiS or 5th BiS, and every slot and your character switch to that pick.",

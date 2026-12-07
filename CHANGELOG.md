@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.5
 
 - **Tidier Options page.** "Say in chat what the mail paid me" no longer runs into Window style (the card fits its rows), and About RUIN moved to Settings > Feedback, where its lines have room.
 - **Readable tour.** The tour's window is now a solid panel with larger text, and it sits over the bottom of the RUIN window so it never runs off screen.
