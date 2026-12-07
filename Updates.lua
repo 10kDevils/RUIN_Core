@@ -294,6 +294,21 @@ function Updates:ShowLetter(since)
     f:Show()
 end
 
+-- The same letter window for other news (the weekly recap): a title, lines and a footnote.
+function Updates:ShowText(title, lines, foot)
+    local f = getLetter()
+    f.title:SetText(C.gold .. title .. "|r")
+    f.body:SetText(table.concat(lines, "\n"))
+    local textH = f.body:GetStringHeight() or 200
+    f.child:SetHeight(math.max(10, textH + 4))
+    f:SetHeight(math.max(220, math.min(560, textH + 150)))
+    f.scroll:SetVerticalScroll(0)
+    if Wd.FitScrollBar then Wd.FitScrollBar(f.scroll) end
+    f.foot:SetText(GREY .. (foot or "") .. "|r")
+    f:Show()
+    return f
+end
+
 -- After an update (not a first install), once, out of combat.
 ns:Subscribe("LOGIN", function()
     C_Timer.After(12, function()

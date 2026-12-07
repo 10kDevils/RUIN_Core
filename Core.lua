@@ -614,6 +614,14 @@ SlashCmdList.RUIN = function(input)
         ns.PartyPlan:Command(rest)
     elseif cmd == "news" then
         ns.Updates:ShowLetter(nil)
+    elseif cmd == "recap" then
+        local arg = rest:lower()
+        if arg == "off" or arg == "on" then
+            ns.db.settings.recap = arg == "on"
+            ns:Print("The Monday recap is " .. arg .. ".")
+        elseif ns.Recap then ns.Recap.Show() end
+    elseif cmd == "tour" then
+        if ns.Welcome then ns.Welcome.StartTour() end
     elseif cmd == "xpbar" then
         ns:Print("Experience bars found: " .. (ns.XPBar and ns.XPBar.Report() or "none") .. ". Look: " .. (ns.XPBar and ns.XPBar.Style() or "?"))
         if ns.XPBar then ns.XPBar.Refresh() end

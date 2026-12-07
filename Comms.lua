@@ -23,7 +23,7 @@ local PARTIALS_PER_SENDER, PARTIALS_MAX = 8, 400
 
 Comms.PRIORITY = { ALERT = 1, NORMAL = 2, BULK = 3 }
 -- The only message kinds accepted over party or instance chat.
-Comms.PARTY_KINDS = { PARTYPLAN = true, PARTYPLANQ = true }
+Comms.PARTY_KINDS = { PARTYPLAN = true, PARTYPLANQ = true, ["Pathfinder:GQLOG"] = true }   -- quest logs only: harmless from a stranger
 -- Encryption (once the org's minimum version encrypts, see OrgSecure.lua):
 -- everything on the org and officer channels and in whispers is sealed with
 -- the org's data key, except these, which bootstrap a member who doesn't

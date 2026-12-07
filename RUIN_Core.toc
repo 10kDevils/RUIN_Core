@@ -35,6 +35,8 @@ Recruit.lua
 Bank.lua
 MailMoney.lua
 Updates.lua
+Recap.lua
+Welcome.lua
 Setup.lua
 Release.lua
 Planner.lua

@@ -56,6 +56,8 @@ end
 local function deliverable(sender, scope, opts)
     if scope == "ORG" or scope == "OFFICERS" or scope == "GUILD" then return true end
     if scope == "PEER" then return (opts and opts.anyone) or isMember(sender) end
+    -- the party: Comms already let it through only from someone in your group
+    if scope == "PARTY" then return (opts and opts.anyone) or isMember(sender) or (ns.PartyPlan and ns.PartyPlan:InGroup(sender)) or false end
     return false
 end
 

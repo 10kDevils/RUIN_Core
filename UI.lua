@@ -590,7 +590,7 @@ local buildGuildOverview
 -- (hierarchy, offices, inactive...), Chat, the Watch (reports and
 -- moderation) and Bank. They live in Census.lua, Guild.lua, People.lua,
 -- Watch.lua and Bank.lua.
-local GUILD_TABS = { "Overview", "Census", "Roster", "People", "Chat", "Watch", "Bank" }
+local GUILD_TABS = { "Overview", "Census", "Roster", "People", "Chat", "Watch", "Bank", "Welcome" }
 local function buildGuildPanel(p)
     guild.tabs = Wd.SubTabs(p, GUILD_TABS, function(i, name)
         if name == "Roster" then ns.GuildUI.RefreshRoster()
@@ -599,6 +599,7 @@ local function buildGuildPanel(p)
         elseif name == "People" then ns.People:Refresh()
         elseif name == "Watch" then ns.Watch:Refresh()
         elseif name == "Bank" then ns.Bank:Refresh()
+        elseif name == "Welcome" then if ns.Welcome then ns.Welcome.Refresh() end
         else UI:Refresh() end
     end)
     buildGuildOverview(guild.tabs.pages[1])
@@ -608,6 +609,7 @@ local function buildGuildPanel(p)
     guild.chat = ns.GuildUI.BuildChatView(guild.tabs.pages[5], false)
     ns.GuildUI.BuildWatch(guild.tabs.pages[6])
     ns.GuildUI.BuildBank(guild.tabs.pages[7])
+    if ns.Welcome then ns.Welcome.Build(guild.tabs.pages[8]) end
     guild.tabs:Select(1)
     UI:UpdateGuildTabs()
 end
@@ -1965,6 +1967,8 @@ local function createNativeMain()
     end
     return main
 end
+
+function UI:MainFrame() return main end
 
 function UI:CreateMain()
     if not createNativeMain() then
