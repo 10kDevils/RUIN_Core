@@ -4,6 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
+- **Readable tour.** The tour's window is now a solid panel with larger text, and it sits over the bottom of the RUIN window so it never runs off screen.
 - **Weekly recap.** Your first login of the week brings a short letter about the org's last week: levels gained and new level 60s, who joined, gold into the bank, the top Slayers and the Most Wanted, and the bosses RUIN brought down. `/ruin recap` shows the week so far; `/ruin recap off` turns the letter off.
 - **Welcome for new members.** The first time you open the RUIN window, a short tour walks through its pages (`/ruin tour`, or Guild > Welcome, shows it again). Officers get each newcomer on a checklist in Guild > Welcome: RUIN installed, rank set, introduced; Introduced is shared between officers.
 - **The Planner page in the RUIN style.** Ruinous Forever Planner's pages now sit on a card with section headings and the accent rule, labels like "Suggested:" leading their text, warnings on an amber strip and the gear candidate you're on marked; in the Blizzard style they take the game's look. Works with Ruinous Forever Planner 0.23.5.
