@@ -983,6 +983,7 @@ local function buildFeedback(page)
     card:SetPoint("TOPLEFT", 0, 0)
     card:SetPoint("RIGHT", page, "RIGHT", 0, 0)
     card:SetHeight(264)
+    settings.fbCard = card
     local h = Wd.Header(card, "Send feedback")
     h:SetPoint("TOPLEFT", 10, -8)
     local hint = Wd.Label(card, GREY .. "Bugs, ideas, questions: they go to the Companion App's GitHub as an issue.|r", "GameFontHighlightSmall")
@@ -1153,7 +1154,7 @@ local function buildSettingsPanel(p)
     local disp = Wd.Card(dispPage)
     disp:SetPoint("TOPLEFT", 0, 0)
     disp:SetPoint("RIGHT", dispPage, "RIGHT", 0, 0)
-    disp:SetHeight(198)
+    disp:SetHeight(204)            -- five rows of checks, then Window style and Org chat color (refreshSettings fits it)
     settings.dispCard = disp
     local dh = Wd.Header(disp, "Chat and display")
     dh:SetPoint("TOPLEFT", 10, -8)
@@ -1318,19 +1319,21 @@ local function buildSettingsPanel(p)
         settings.orderChips[i] = b
     end
 
-    -- About, at the bottom of Options
-    local about = Wd.Card(dispPage)
-    about:SetPoint("TOPLEFT", order, "BOTTOMLEFT", 0, -10)
-    about:SetPoint("BOTTOMRIGHT", dispPage, "BOTTOMRIGHT", 0, 0)
+    buildFeedback(fbPage)
+
+    -- About, under Send feedback (the Options page has no room left for it)
+    local about = Wd.Card(fbPage)
+    about:SetPoint("TOPLEFT", settings.fbCard, "BOTTOMLEFT", 0, -10)
+    about:SetPoint("RIGHT", fbPage, "RIGHT", 0, 0)
+    about:SetHeight(104)
     local ah = Wd.Header(about, "About RUIN")
     ah:SetPoint("TOPLEFT", 10, -8)
     settings.about = Wd.Label(about, "", "GameFontHighlightSmall")
-    settings.about:SetPoint("TOPLEFT", 12, -30)
+    settings.about:SetPoint("TOPLEFT", 12, -32)
     settings.about:SetPoint("RIGHT", about, "RIGHT", -12, 0)
+    settings.about:SetJustifyH("LEFT")
     settings.about:SetJustifyV("TOP")
-    if settings.about.SetSpacing then settings.about:SetSpacing(3) end
-
-    buildFeedback(fbPage)
+    if settings.about.SetSpacing then settings.about:SetSpacing(4) end
 
     p:SetScript("OnShow", function() UI:Refresh() end)
     settings.tabs:Select(1)
@@ -1462,8 +1465,8 @@ refreshSettings = function()
     settings.checks[2]:SetShown(officer)
     settings.checks[5]:ClearAllPoints()
     settings.checks[5]:SetPoint("TOPLEFT", officer and settings.checks[2] or settings.checks[1], "BOTTOMLEFT", 0, -2)
-    -- the card fits its rows (four in each column) and the window style
-    if settings.dispCard then settings.dispCard:SetHeight(176) end
+    -- the card fits its rows (the left column: four, or five for officers) and the window style below them
+    if settings.dispCard then settings.dispCard:SetHeight(officer and 204 or 176) end
 
     -- tab order chips, in the order the tabs are now
     local movable = UI:MovableTabs()
@@ -1498,7 +1501,7 @@ refreshSettings = function()
         ("%s, RUIN Core %s, on %s.   Online with RUIN: %d in %d guild(s)."):format(ns.APP_NAME or "RUIN Gaming Companion App", ns.VERSION, ns.CLIENT_NAME, members, guilds),
         "Modules: " .. (#mods > 0 and table.concat(mods, ", ") or (GREY .. "none installed|r")),
         GREY .. "RUIN shares only with RUIN members of your org, never outside the game. No ads.|r",
-        GREY .. "Commands: /ruin help.  Key binding: Key Bindings > AddOns > RUIN.|r",
+        GREY .. "Commands: /ruin help.   Key binding: Key Bindings > AddOns > RUIN.|r",
     }, "\n"))
 end
 

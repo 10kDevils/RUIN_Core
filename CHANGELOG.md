@@ -4,6 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
+- **Tidier Options page.** "Say in chat what the mail paid me" no longer runs into Window style (the card fits its rows), and About RUIN moved to Settings > Feedback, where its lines have room.
 - **Readable tour.** The tour's window is now a solid panel with larger text, and it sits over the bottom of the RUIN window so it never runs off screen.
 - **Weekly recap.** Your first login of the week brings a short letter about the org's last week: levels gained and new level 60s, who joined, gold into the bank, the top Slayers and the Most Wanted, and the bosses RUIN brought down. `/ruin recap` shows the week so far; `/ruin recap off` turns the letter off.
 - **Welcome for new members.** The first time you open the RUIN window, a short tour walks through its pages (`/ruin tour`, or Guild > Welcome, shows it again). Officers get each newcomer on a checklist in Guild > Welcome: RUIN installed, rank set, introduced; Introduced is shared between officers.
