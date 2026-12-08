@@ -24,6 +24,32 @@ local C = ns.Crypto
 ns.MIN_SUPPORTED = "0.6.0"
 ns.CRYPTO_VERSION = "0.7.2"
 
+-- Every RUIN release that can connect to an org (0.6.0 on), with when it came
+-- out (server time). Add each new release here; a client also notes any newer
+-- version it runs or sees online (Org:KnownReleases), so the list keeps up.
+ns.RELEASES = {
+    { "0.6.0", 1794427200 },   -- 2026-11-11
+    { "0.7.0", 1794513600 },   -- 2026-11-12
+    { "0.7.1", 1794513601 },   -- 2026-11-12
+    { "0.7.2", 1794600000 },   -- 2026-11-13
+    { "0.7.3", 1794600001 },   -- 2026-11-13
+    { "0.7.4", 1794600002 },   -- 2026-11-13
+    { "0.8.0", 1794772800 },   -- 2026-11-15
+    { "0.8.1", 1794772801 },   -- 2026-11-15
+    { "0.8.2", 1794859200 },   -- 2026-11-16
+    { "0.8.3", 1794930051 },   -- 2026-11-17
+    { "0.8.4", 1795078150 },   -- 2026-11-19
+    { "0.8.5", 1795154931 },   -- 2026-11-19
+    { "0.8.6", 1795212228 },   -- 2026-11-20
+    { "0.8.9", 1795415512 },   -- 2026-11-22
+    { "0.8.10", 1795419818 },  -- 2026-11-22
+    { "0.9.0", 1795664158 },   -- 2026-11-25
+    { "0.9.1", 1795915507 },   -- 2026-11-28
+    { "0.9.2", 1796176567 },   -- 2026-12-01
+    { "0.9.3", 1796372688 },   -- 2026-12-04
+    { "0.9.5", 1796656035 },   -- 2026-12-07
+}
+
 local KEY_HEADER = "RUIN1:"
 local MAX_REV = 2147483647        -- a sane revision: a huge one would freeze the key for good
 local REV_JUMP = 1000             -- an update may not run further ahead than this

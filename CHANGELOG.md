@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Minimum version: every release since your org began.** The admin's Minimum version list now offers each RUIN release from the one current when the org was made through the one you run, instead of a few fixed versions. New versions join the list as members run them.
+
 ## 0.9.5
 
 - **Tidier Options page.** "Say in chat what the mail paid me" no longer runs into Window style (the card fits its rows), and About RUIN moved to Settings > Feedback, where its lines have room.

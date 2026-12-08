@@ -469,11 +469,46 @@ C_Timer.NewTicker(10, askForDataKey)
 ---------------------------------------------------------------------------
 -- The versions the admin can require: the oldest supported, the first that
 -- encrypts, and the admin's own, never above what the admin runs.
+-- Every release we know of: the built-in list, plus versions this client has
+-- run or seen online since (kept, with when it first saw them). { {v, t}, ... } by version.
+function Org:KnownReleases()
+    ns.db.releasesSeen = type(ns.db.releasesSeen) == "table" and ns.db.releasesSeen or {}
+    local seen, now = ns.db.releasesSeen, ns.Now()
+    local function note(v)
+        if type(v) == "string" and v:match("^%d+%.%d+%.%d+$") and ns.CompareVersions(v, ns.MIN_SUPPORTED) >= 0 and not seen[v] then
+            seen[v] = now
+        end
+    end
+    note(ns.VERSION)
+    for _, p in ipairs(ns.Presence and ns.Presence.GetOnlineList and ns.Presence:GetOnlineList() or {}) do note(p.version) end
+    local out, has = {}, {}
+    for _, r in ipairs(ns.RELEASES or {}) do out[#out + 1] = { v = r[1], t = r[2] }; has[r[1]] = true end
+    for v, t in pairs(seen) do if not has[v] then out[#out + 1] = { v = v, t = t }; has[v] = true end end
+    table.sort(out, function(a, b) return ns.CompareVersions(a.v, b.v) < 0 end)
+    return out
+end
+
+-- The versions the admin can require: every release since the org was made
+-- (starting with the one current when it was made), up to the one you run.
+-- The org's current minimum always stays on the list.
 function Org:MinVersionChoices()
+    local k = Org:Get()
+    local born = k and tonumber(k.t)
+    local all = Org:KnownReleases()
+    local first = 1
+    if born then
+        for i, r in ipairs(all) do if r.t <= born then first = i end end
+    end
     local out, seen = {}, {}
-    for _, v in ipairs({ ns.MIN_SUPPORTED, "0.7.0", ns.CRYPTO_VERSION, ns.VERSION }) do
+    local function add(v)
         if not seen[v] and ns.CompareVersions(v, ns.VERSION) <= 0 then seen[v] = true; out[#out + 1] = v end
     end
+    local cur = k and type(k.mv) == "string" and k.mv
+    for i = first, #all do
+        if cur and not seen[cur] and ns.CompareVersions(cur, all[i].v) < 0 then add(cur) end
+        add(all[i].v)
+    end
+    if cur then add(cur) end
     return out
 end
 
