@@ -20,6 +20,12 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.6", {
+        "Org chat, org warnings and events reach everyone again after the org's data key changes, even members who were offline or haven't updated yet.",
+        "No org key? RUIN asks at login (tick Do not ask again to stop the window). The org admin can create events on any character.",
+        "With RUIN Finder: every Muster event of the activity you picked shows on the board.",
+        "With RUIN Pathfinder: much less memory, and /path memcheck to see where it goes.",
+    } },
     { "0.9.5", {
         "New: a recap of the org's week on your first login each Monday (/ruin recap), a guided tour of RUIN for new members (/ruin tour), and a newcomer checklist for officers (Guild > Welcome).",
         "The Planner page in RUIN's style, a tidier Options page (About is under Feedback now), and steadier auction house prices for bags and other commodities.",
