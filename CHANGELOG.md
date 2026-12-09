@@ -6,6 +6,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 - **Minimum version: every release since your org began.** The admin's Minimum version list now offers each RUIN release from the one current when the org was made through the one you run, instead of a few fixed versions. New versions join the list as members run them.
 - **The org admin can create events on any character.** The admin no longer needs an officer rank to post events or to choose which ranks can (Settings > Org > Guild settings).
+- **No org key? RUIN asks.** Shortly after login or a reload, players without an org key see "No Active Org Key" in chat and the Import org key window opens. Tick "Do not ask again" to stop the window; the chat line still shows.
 
 ## 0.9.5
 

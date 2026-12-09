@@ -87,10 +87,12 @@ local function getDialog()
     inset:SetPoint("TOPLEFT", d.hint, "BOTTOMLEFT", -4, -10)
     inset:SetPoint("BOTTOMRIGHT", -14, 50)
     Wd.Skin(inset, "panel", 1, "border")
+    d.inset = inset
 
     local sf = CreateFrame("ScrollFrame", nil, d, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", inset, "TOPLEFT", 6, -6)
     sf:SetPoint("BOTTOMRIGHT", -38, 56)
+    d.sf = sf
     local eb = CreateFrame("EditBox", nil, sf)
     eb:SetMultiLine(true)
     eb:SetAutoFocus(false)
@@ -114,6 +116,13 @@ local function getDialog()
     local cancel = Wd.Button(d, CANCEL or "Cancel", 110, function() d:Hide() end)
     cancel:SetPoint("BOTTOMLEFT", d, "BOTTOM", 6, 16)
 
+    -- "Do not ask again" (only on the login prompt for an org key)
+    d.dontAsk = Wd.Check(d, "Do not ask again", function() return ns.db and ns.db.settings.noKeyPrompt end,
+        function(on) if ns.db then ns.db.settings.noKeyPrompt = on or nil end end)
+    d.dontAsk:SetPoint("BOTTOMLEFT", 16, 44)
+    d.dontAsk.tip = "Stop opening this window at login. Chat still says when you have no org key, and you can import one any time under Settings > Org."
+    d.dontAsk:Hide()
+
     tinsert(UISpecialFrames, "RUIN_TextDialog")
     dialog = d
     UI:ApplyScale()
@@ -123,12 +132,16 @@ end
 -- The dialog's height follows the hint: title, hint, a text box of at
 -- least BOX_H, and the buttons.
 local DIALOG_TOP, BOX_H, DIALOG_BOTTOM = 40, 120, 50
-function UI:ShowText(title, hint, text, onAccept, selectAll)
+function UI:ShowText(title, hint, text, onAccept, selectAll, dontAsk)
     local d = getDialog()
     d.title:SetText(title)
     d.hint:SetText(hint or "")
     local hintH = (hint and hint ~= "") and math.ceil(d.hint:GetStringHeight() or 14) or 0
-    d:SetHeight(DIALOG_TOP + hintH + 10 + BOX_H + DIALOG_BOTTOM)
+    local extra = dontAsk and 28 or 0
+    if dontAsk then d.dontAsk:Refresh(); d.dontAsk:Show() else d.dontAsk:Hide() end
+    d.inset:SetPoint("BOTTOMRIGHT", -14, 50 + extra)
+    d.sf:SetPoint("BOTTOMRIGHT", -38, 56 + extra)
+    d:SetHeight(DIALOG_TOP + hintH + 10 + BOX_H + DIALOG_BOTTOM + extra)
     d.edit:SetText(text or "")
     d.onAccept = onAccept
     d:Show()
@@ -208,8 +221,9 @@ end
 ---------------------------------------------------------------------------
 -- Key actions
 ---------------------------------------------------------------------------
-function UI:PromptImport()
-    UI:ShowText("Import org key", "Paste the RUIN key, or type the org's key phrase, then press OK.", "", function(text)
+-- atLogin: the reminder at login when you have no org key (with "Do not ask again")
+function UI:PromptImport(atLogin)
+    UI:ShowText("Import org key", (atLogin and "You're not in a RUIN org yet. " or "") .. "Paste the RUIN key, or type the org's key phrase, then press OK.", "", function(text)
         text = text or ""
         -- not a full key: treat it as a key phrase
         if not ns.Trim(text):upper():find("^RUIN1:") then
@@ -231,7 +245,7 @@ function UI:PromptImport()
         else
             ns:Print("Did not import: " .. tostring(why) .. ".")
         end
-    end)
+    end, nil, atLogin)
 end
 
 -- Only the org admin exports the key: a pasted key is how a new guild joins.
