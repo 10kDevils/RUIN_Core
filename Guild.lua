@@ -162,8 +162,11 @@ function G:EventRank()
     return (s and tonumber(s.er)) or ns.Org:OfficerRank()
 end
 
+-- officers of the guild, and the org admin whatever their guild rank
+function G:CanChangeSettings() return ns.Org:AmOfficer() or ns.Org:IsAdmin() end
+
 function G:CanCreateEvents()
-    if ns.Org:AmOfficer() then return true end
+    if G:CanChangeSettings() then return true end
     local r = tonumber(ns.guildRank)
     return r ~= nil and r <= G:EventRank()
 end
@@ -177,7 +180,7 @@ end
 -- Officers (and up) only. rank: 0..9
 function G:SetEventRank(rank)
     rank = tonumber(rank)
-    if not ns.Org:AmOfficer() then return false, "Only officers can change who creates events." end
+    if not G:CanChangeSettings() then return false, "Only officers and the org admin can change who creates events." end
     if not rank or rank < 0 or rank > 9 or rank ~= math.floor(rank) then return false, "Pick a rank from 0 to 9." end
     local s = settingsStore()
     if not s then return false, "You are not in a guild." end
@@ -187,9 +190,10 @@ function G:SetEventRank(rank)
     return true
 end
 
+-- an officer of this guild, or the org admin (by the admin's character list)
 local function isOfficerName(name)
     local e = name and ns.roster and ns.roster[ns.NormalizeName(name)]
-    return e ~= nil and ns.Org:IsOfficerRank(e.rank)
+    return (e ~= nil and ns.Org:IsOfficerRank(e.rank)) or (name ~= nil and ns.Org:IsAdminName(name) == true)
 end
 
 ns.Comms:Register("GSET", function(d, sender, scope)
@@ -209,7 +213,7 @@ end)
 -- them on (officers only: nobody else's copy would be accepted).
 local settingsCooldown = 0
 function G:OnPeerSettings(stamp)
-    if not ns.Org:AmOfficer() then return end
+    if not G:CanChangeSettings() then return end
     if (tonumber(stamp) or 0) >= G:SettingsStamp() or G:SettingsStamp() == 0 then return end
     if GetTime() < settingsCooldown then return end
     settingsCooldown = GetTime() + 60

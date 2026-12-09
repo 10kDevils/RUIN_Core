@@ -1426,12 +1426,12 @@ refreshSettings = function()
     local showGS = ns.guildName ~= nil and muster ~= nil
     settings.gsCard:SetShown(showGS)
     if showGS then
-        local officer = ns.Org:AmOfficer()
+        local officer = ns.Guild:CanChangeSettings()
         settings.eventRank:SetShown(officer)
         settings.eventRank:Refresh()
         settings.eventRankText:SetShown(not officer)
         settings.eventRankText:SetText(C.white .. rankLabel(ns.guildName, ns.Guild:EventRank()) .. "|r")
-        settings.gsHint:SetText(GREY .. (officer and ("For %s. Officers and up can change this."):format(ns.Escape(ns.guildName))
+        settings.gsHint:SetText(GREY .. (officer and ("For %s. Officers and up, and the org admin, can change this."):format(ns.Escape(ns.guildName))
             or ("For %s. Your guild's officers set this."):format(ns.Escape(ns.guildName))) .. "|r")
     end
     settings.guildCard:ClearAllPoints()
