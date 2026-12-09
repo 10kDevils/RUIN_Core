@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **About RUIN says what leaves the game:** your org in game, and Muster events in your org's Discord when a member posts them.
+
 ## 0.9.6
 
 - **Minimum version: every release since your org began.** The admin's Minimum version list now offers each RUIN release from the one current when the org was made through the one you run, instead of a few fixed versions. New versions join the list as members run them.

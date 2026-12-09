@@ -1339,7 +1339,7 @@ local function buildSettingsPanel(p)
     local about = Wd.Card(fbPage)
     about:SetPoint("TOPLEFT", settings.fbCard, "BOTTOMLEFT", 0, -10)
     about:SetPoint("RIGHT", fbPage, "RIGHT", 0, 0)
-    about:SetHeight(104)
+    about:SetHeight(116)   -- room for a wrapped line
     local ah = Wd.Header(about, "About RUIN")
     ah:SetPoint("TOPLEFT", 10, -8)
     settings.about = Wd.Label(about, "", "GameFontHighlightSmall")
@@ -1514,7 +1514,7 @@ refreshSettings = function()
     settings.about:SetText(table.concat({
         ("%s, RUIN Core %s, on %s.   Online with RUIN: %d in %d guild(s)."):format(ns.APP_NAME or "RUIN Gaming Companion App", ns.VERSION, ns.CLIENT_NAME, members, guilds),
         "Modules: " .. (#mods > 0 and table.concat(mods, ", ") or (GREY .. "none installed|r")),
-        GREY .. "RUIN shares only with RUIN members of your org, never outside the game. No ads.|r",
+        GREY .. "RUIN shares with your org in game, and Muster events in your org's Discord when a member posts them. No ads.|r",
         GREY .. "Commands: /ruin help.   Key binding: Key Bindings > AddOns > RUIN.|r",
     }, "\n"))
 end

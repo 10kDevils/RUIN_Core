@@ -20,6 +20,9 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.7", {
+        "With RUIN Muster: Copy for Discord puts upcoming events and sign-ups in your org's Discord. Settings > Feedback > About says what leaves the game.",
+    } },
     { "0.9.6", {
         "Org chat, org warnings and events reach everyone again after the org's data key changes, even members who were offline or haven't updated yet.",
         "No org key? RUIN asks at login (tick Do not ask again to stop the window). The org admin can create events on any character.",
