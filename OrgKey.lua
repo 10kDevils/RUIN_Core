@@ -584,6 +584,7 @@ local function newOfficerChannel(k)
     k.och = ochOf(k.oc)
 end
 Org.PublishEdit = function(k) publishEdit(k, k.oc and k.oc.n) end
+Org.MemberCopy = function(k) return memberCopy(k) end
 
 function Org:AddGuild(name, rank, tag)
     local k, err = editableKey()
@@ -1119,6 +1120,7 @@ end)
 -- officer channel).
 ns.Comms:Register("MKEY", function(d, sender, scope)
     if scope ~= "ORG" or type(d.k) ~= "table" or not validKey(d.k) then return end
+    if ns.OrgSecure and ns.OrgSecure.NoteMemberKey then ns.OrgSecure.NoteMemberKey() end
     local cur = Org:Get()
     if cur and type(cur.pk) == "string" and cur.org == d.k.org then
         if d.k.rev <= cur.rev then return end
@@ -1213,12 +1215,16 @@ local function scheduleGuildShare()
     guildSharePending = true
     -- shared in the last 30 s: wait until then (a late joiner asking right
     -- after a share used to be dropped until their next hello)
+    -- members (a signed key: the signature vouches for it) wait a little
+    -- longer, so an officer online answers first
     local wait = math.max(0, guildShareSuppressedUntil - GetTime())
-    C_Timer.After(wait + 2 + math.random() * 6, function()
+    local officer = Org:AmOfficer()
+    C_Timer.After(wait + (officer and 2 or 12) + math.random() * 6, function()
         guildSharePending = false
         local k = Org:Get()
         if not k then return end
-        if not (Org:MyGuildInOrg() and Org:AmOfficer()) then return end
+        if GetTime() < guildShareSuppressedUntil then return end   -- someone else shared meanwhile
+        if not (Org:MyGuildInOrg() and (Org:AmOfficer() or type(k.pk) == "string")) then return end
         ns.Comms:Send("KEY", { k = memberCopy(k) }, "GUILD", nil, ns.Comms.PRIORITY.BULK)
         guildShareSuppressedUntil = GetTime() + 30
     end)
@@ -1252,8 +1258,15 @@ function Org:OnPeerKeyState(peer)
         relayDisband(peer.org, peer.name)
     end
     local k = Org:Get()
-    if not k or not Org:MyGuildInOrg() or not Org:AmOfficer() then return end
+    if not k or not Org:MyGuildInOrg() then return end
     if peer.org and peer.org ~= "" and peer.org ~= k.org then return end
+    -- a guildmate behind on the key (offline during an edit or a new data
+    -- key): officers share it, and so does anyone holding a signed key
+    if (peer.kr or 0) < k.rev and peer.org == k.org and (Org:AmOfficer() or type(k.pk) == "string") then
+        scheduleGuildShare()
+        return
+    end
+    if not Org:AmOfficer() then return end
     if (peer.kr or 0) < k.rev then
         scheduleGuildShare()
     elseif peer.o == 1 and peer.ko ~= 1 and k.oc and peer.kr == k.rev then
@@ -1289,7 +1302,10 @@ ns.Comms:Register("KEY", function(d, sender, scope)
         return
     end
     local trustedRank = (cur and cur.org == d.k.org and Org:OfficerRank()) or 1
-    if type(entry.rank) ~= "number" or entry.rank > trustedRank then
+    -- a newer key of a signed org you're in: the signature decides (Apply
+    -- checks it), so any guildmate may pass it on
+    local signedUpdate = cur and cur.org == d.k.org and type(cur.pk) == "string"
+    if not signedUpdate and (type(entry.rank) ~= "number" or entry.rank > trustedRank) then
         ns:Debug("ignored an org key from non-officer " .. tostring(sender))
         return
     end

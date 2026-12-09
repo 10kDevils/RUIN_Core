@@ -230,12 +230,49 @@ local function askForDataKey()
     ns.Comms:Send("DKREQ", { org = k.org, r = k.dkr, gu = ns.guildName, v = ns.VERSION }, "ORG", nil, ns.Comms.PRIORITY.NORMAL)
 end
 
+-- Traffic sealed with a newer data key than ours: we were offline when it
+-- changed (and our org key is older too). Ask with the round we have; an
+-- officer or the admin sends the current org key with the data key.
+local lastStaleAsk, lastCatchUp, mkeySeen = -999, -999, -999
+function Sec.NoteMemberKey() mkeySeen = GetTime() end
+
+-- Someone on the org channel still seals with an older data key: they were
+-- offline when it changed. Their RUIN (any version) takes the current org
+-- key from the org channel (signed: they check it), then asks for the data
+-- key. One member sends it, a minute apart at most.
+local function catchUpOthers(k)
+    if type(k.pk) ~= "string" or not (Org:MyGuildInOrg() or Org:IsAdmin()) then return end
+    if GetTime() - lastCatchUp < 60 then return end
+    lastCatchUp = GetTime()
+    C_Timer.After(2 + math.random() * 10, function()
+        local cur = Org:Get()
+        if not (cur and Org.MemberCopy) or GetTime() - mkeySeen < 60 then return end   -- someone else sent it
+        mkeySeen = GetTime()
+        ns.Comms:Send("MKEY", { k = Org.MemberCopy(cur) }, "ORG", nil, ns.Comms.PRIORITY.NORMAL)
+    end)
+end
+
+function Sec.OtherRound(r, scope)
+    local k = Org:Get()
+    if not (k and r and k.dkr) or scope ~= "ORG" then return end
+    if r < k.dkr then return catchUpOthers(k) end
+    if not (r > k.dkr and r <= k.dkr + 50) then return end
+    if not (Org:MyGuildInOrg() and ns.Comms:IsJoined("ORG")) then return end
+    if GetTime() - lastStaleAsk < 60 then return end
+    lastStaleAsk = GetTime()
+    ns.Comms:Send("DKREQ", { org = k.org, r = k.dkr, gu = ns.guildName, v = ns.VERSION }, "ORG", nil, ns.Comms.PRIORITY.NORMAL)
+end
+
 local answered = {}
 ns.Comms:Register("DKREQ", function(d, sender, scope)
     if scope ~= "ORG" then return end
     local k = Org:Get()
     local hex, r = Org:DataKeyHex()
-    if not (k and hex and d.org == k.org and tonumber(d.r) == r) then return end
+    if not (k and hex and d.org == k.org) then return end
+    -- asking for an older data key: they were offline when it changed and
+    -- hold an older org key too (which can't read anything now)
+    local stale = (tonumber(d.r) or 0) < r
+    if not stale and tonumber(d.r) ~= r then return end
     if not (Org:AmOfficer() or Org:IsAdmin()) then return end
     local n = ns.NormalizeName(sender)
     if answered[n] and GetTime() < answered[n] then return end
@@ -243,7 +280,14 @@ ns.Comms:Register("DKREQ", function(d, sender, scope)
     answered[n] = GetTime() + 120
     C_Timer.After(1 + math.random() * 5, function()
         local h2, r2 = Org:DataKeyHex()
-        if h2 then ns.Comms:Send("DKEY", { org = k.org, r = r2, k = h2 }, "PEER", sender, ns.Comms.PRIORITY.ALERT) end
+        local cur = Org:Get()
+        if not (h2 and cur) then return end
+        if stale and Org.MemberCopy then
+            -- the current org key (signed: they check it) with the data key
+            ns.Comms:Send("ORGKEY", { k = Org.MemberCopy(cur), dk = { r = r2, k = h2 } }, "PEER", sender, ns.Comms.PRIORITY.ALERT)
+        else
+            ns.Comms:Send("DKEY", { org = k.org, r = r2, k = h2 }, "PEER", sender, ns.Comms.PRIORITY.ALERT)
+        end
     end)
 end)
 

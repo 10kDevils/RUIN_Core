@@ -518,6 +518,10 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
         if not SEALED[scope] then return end
         local r, body = payload:match("^(%d+):(.*)$")
         local key = r and scopeKey(scope, tonumber(r))
+        -- sealed with a newer data key than ours: we missed a change
+        -- sealed with a newer data key than ours: we missed a change; an older
+        -- one: they did (someone sends them the current org key)
+        if not key and r and ns.OrgSecure and ns.OrgSecure.OtherRound then ns.OrgSecure.OtherRound(tonumber(r), scope) end
         local sealed = key and C.DecodeNul(body)
         if not sealed then return end
         local to = scope == "PEER" and ns.playerName or scope
