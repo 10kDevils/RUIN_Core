@@ -21,6 +21,7 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
     { "0.9.7", {
+        "Fixed: org chat, org warnings, Muster events and everything else on the org channel reach other members again (RUIN now uses your full character name). /ruin net shows your connection.",
         "With RUIN Muster: Copy for Discord puts upcoming events and sign-ups in your org's Discord. Settings > Feedback > About says what leaves the game.",
     } },
     { "0.9.6", {

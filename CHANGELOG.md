@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.7
 
 - **Fixed: the org channel carried almost nothing between players.** On WoW Forever the game names a message's sender "Asterion Sumarr", but RUIN signed and addressed everything with just "Asterion" (all the game gives for your own name). No other player could open a sealed org message, so org chat, org warnings, Muster events, rosters and everything else on the org channel was lost, and the admin's own characters weren't recognized. RUIN now uses your full name, read from your guild roster, and still reads messages from players who haven't updated yet.
 - **`/ruin net`: connection check.** Shows whether you're on the org channel, your data key against the org's, what arrived and was sent today (and why anything was dropped), and who you heard from in the last day. The counts are kept with your saved data for a few days.
