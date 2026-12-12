@@ -614,6 +614,8 @@ SlashCmdList.RUIN = function(input)
         ns.PartyPlan:Command(rest)
     elseif cmd == "news" then
         ns.Updates:ShowLetter(nil)
+    elseif cmd == "net" then
+        if ns.NetLog then ns.NetLog.Report() end
     elseif cmd == "recap" then
         local arg = rest:lower()
         if arg == "off" or arg == "on" then

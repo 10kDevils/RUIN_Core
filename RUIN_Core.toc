@@ -20,6 +20,7 @@ Widgets.lua
 Theme.lua
 Map.lua
 Comms.lua
+NetLog.lua
 OrgKey.lua
 OrgSecure.lua
 Presence.lua

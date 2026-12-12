@@ -4,6 +4,7 @@ Versioning: the third number counts the meaningful changes made since the second
 
 ## Unreleased
 
+- **`/ruin net`: connection check.** Shows whether you're on the org channel, your data key against the org's, what arrived and was sent today (and why anything was dropped), and who you heard from in the last day. The counts are kept with your saved data for a few days.
 - **About RUIN says what leaves the game:** your org in game, and Muster events in your org's Discord when a member posts them.
 
 ## 0.9.6

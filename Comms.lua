@@ -326,6 +326,10 @@ local function flush()
                     local result = C_ChatInfo.SendAddonMessage(ns.PREFIX, item.text, chatType, target)
                     if chatType == "WHISPER" then Comms:NoteWhisper(target, item.player) end
                     if T then T.selfSending = false end
+                    if ns.NetLog then
+                        ns.NetLog.Note("out", item.scope, (isThrottled(result) and "throttled") or (isLockdown(result) and "locked")
+                            or (isFailure(result) and ("failed " .. tostring(result))) or "ok", nil, nil)
+                    end
                     if isThrottled(result) then
                         Comms:Backoff()
                         return
@@ -458,7 +462,14 @@ end
 function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChannelID, localID, channelName)
     -- Retail 12.x can hand addons "secret" values during a lockdown: they can't be compared or read
     local secret = rawget(_G, "issecretvalue")
-    if secret and (secret(prefix) or secret(text) or secret(sender) or secret(chatType)) then return end
+    local NL = ns.NetLog
+    if secret and (secret(prefix) or secret(text) or secret(sender) or secret(chatType)) then
+        -- (can't even tell whether it's ours: counted when the prefix is readable)
+        if NL and not secret(prefix) and prefix == ns.PREFIX then
+            NL.Note("in", (not secret(chatType)) and chatType or "?", "secret " .. ((secret(sender) and "sender") or (secret(text) and "text") or "type"))
+        end
+        return
+    end
     if prefix ~= ns.PREFIX or type(text) ~= "string" then return end
     if sender then Comms:PeerSeen(sender) end
     if ns.playerNorm and ns.NormalizeName(sender) == ns.playerNorm then return end
@@ -473,7 +484,10 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     elseif chatType == "CHANNEL" then
         scope = Comms:ScopeForChannel(channelName, target, localID)
     end
-    if not scope then return end
+    if not scope then
+        if NL then NL.Note("in", chatType, "unknown channel", sender, nil, channelName) end
+        return
+    end
 
     -- party messages count only from someone in my current group
     if scope == "PARTY" and not (ns.PartyPlan and ns.PartyPlan:InGroup(sender)) then return end
@@ -522,18 +536,29 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
         -- sealed with a newer data key than ours: we missed a change; an older
         -- one: they did (someone sends them the current org key)
         if not key and r and ns.OrgSecure and ns.OrgSecure.OtherRound then ns.OrgSecure.OtherRound(tonumber(r), scope) end
+        if not key and NL then
+            local k = ns.Org:Get()
+            NL.Note("in", scope, (r and k and k.dkr and tonumber(r) < k.dkr) and "their data key is old" or "no data key for it", sender, nil, "round " .. tostring(r) .. ", ours " .. tostring(k and k.dkr))
+        end
         local sealed = key and C.DecodeNul(body)
         if not sealed then return end
         local to = scope == "PEER" and ns.playerName or scope
         local plain = C.Open(key, sealed, sealedFor(scope, sender, to))
-        if not plain then return end
+        if not plain then
+            if NL then NL.Note("in", scope, "can't open", sender, nil, "round " .. tostring(r)) end
+            return
+        end
         local sep = plain:find("\031", 1, true)
         if not sep then return end
         kind, payload = plain:sub(1, sep - 1), plain:sub(sep + 1)
         -- only members of the org's guilds: a former member who kept an old
         -- data key is no longer on their guild's roster
-        if ns.Org.VerifyMember and ns.Org:VerifyMember(sender) == false then return end
+        if ns.Org.VerifyMember and ns.Org:VerifyMember(sender) == false then
+            if NL then NL.Note("in", scope, "not on a roster", sender, kind, ns.Presence and ns.Presence.GuildOfName and ns.Presence:GuildOfName(sender)) end
+            return
+        end
     elseif SEALED[scope] and not Comms.PLAIN[scope][kind] and Comms:Encrypting() then
+        if NL then NL.Note("in", scope, "unsealed", sender, kind) end
         return      -- the org encrypts: plain messages are only the bootstrap ones
     end
     -- The Watch hid this player from the RUIN network.
@@ -541,7 +566,10 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     -- RUIN older than the org's minimum version: nothing but its hellos
     if kind ~= "HELLO" and kind ~= "OHELLO" and ns.Presence and ns.Presence.VersionOfName and ns.OrgSecure then
         local v = ns.Presence:VersionOfName(sender)
-        if v and not ns.OrgSecure.VersionOk(v) then return end
+        if v and not ns.OrgSecure.VersionOk(v) then
+            if NL then NL.Note("in", scope, "below minimum version", sender, kind, v) end
+            return
+        end
     end
 
     local data, err = ns.Deserialize(payload)
@@ -557,6 +585,7 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     if scope == "OFFICERS" and ns.Presence and ns.Presence.NoteOfficer then
         ns.Presence:NoteOfficer(sender, nil, "channel")
     end
+    if NL then NL.Note("in", scope, "ok", sender, kind) end
     local list = handlers[kind]
     if not list then return end
     for i = 1, #list do
