@@ -280,9 +280,13 @@ function API:GUIDMatches(sender, guid)
     return g == nil or g == guid
 end
 -- Same name, any spelling of realm and spaces?
+-- (on WoW Forever UnitName("player") gives only the first word of the name
+-- everyone else sees: "Asterion" for "Asterion Sumarr")
 function API:SameName(a, b)
-    return type(a) == "string" and type(b) == "string" and ns.NormalizeName(a) == ns.NormalizeName(b)
+    return type(a) == "string" and type(b) == "string" and (ns.SameName(a, b) or ns.SameName(b, a))
 end
+-- The player's name as other players see it ("Asterion Sumarr" on WoW Forever).
+function API:PlayerName() return ns.playerName or UnitName("player") end
 -- A timestamp from another player, or nil if it's not one (or in the future).
 function API:SaneTime(t) return ns.SaneTime(t) end
 -- Does the player let RUIN share this about them? ("recipes", "prices", "loot", "quests", "atlas", "zone")

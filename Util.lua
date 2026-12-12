@@ -35,6 +35,21 @@ do
     end
 end
 
+-- The first word of a name, normalized: what UnitName("player") gives on
+-- WoW Forever ("Asterion" for "Asterion Sumarr"), and what RUIN before 0.9.7
+-- used for the player's own name.
+function ns.FirstName(name)
+    return (tostring(name or ""):match("^[^%s%-]+") or ""):lower()
+end
+
+-- Is a name a player wrote for themselves (an older RUIN wrote only the first
+-- word) the sender the game reports?
+function ns.SameName(written, sender)
+    local a, b = ns.NormalizeName(written), ns.NormalizeName(sender)
+    if a ~= "" and a == b then return true end
+    return type(written) == "string" and not written:find("[%s%-]") and a ~= "" and a == ns.FirstName(sender)
+end
+
 function ns.ShortName(name)
     if type(name) ~= "string" then return "?" end
     return (name:gsub("%-.*$", ""))

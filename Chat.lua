@@ -226,7 +226,7 @@ end
 local function relayOf(d, sender)
     local g = ns.Presence:GuildOfName(sender)
     if g ~= nil and g ~= d.gu then return false end            -- a line from another guild than the sender's
-    if ns.NormalizeName(d.a) == ns.NormalizeName(sender) then return nil end
+    if ns.SameName(d.a, sender) then return nil end
     return sender
 end
 
@@ -395,7 +395,7 @@ end
 -- guilds, and from your own guild only if they're on your roster.
 local function orgSender(d, sender)
     if not validLine(d) then return false end
-    if ns.NormalizeName(d.a) ~= ns.NormalizeName(sender) then return false end
+    if not ns.SameName(d.a, sender) then return false end
     if not ns.Org:GuildInfo(d.gu) then return false end
     local g = ns.Presence:GuildOfName(sender)
     if g ~= nil and g ~= d.gu then return false end

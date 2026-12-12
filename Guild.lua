@@ -49,7 +49,9 @@ local function numRanks()
 end
 
 local function isMe(entry)
-    return entry ~= nil and ns.NormalizeName(entry.name) == ns.NormalizeName(UnitName("player") or "")
+    if entry == nil then return false end
+    if entry.guid and ns.playerGUID then return entry.guid == ns.playerGUID end
+    return ns.NormalizeName(entry.name) == ns.playerNorm
 end
 G.IsMe = isMe
 
@@ -398,7 +400,7 @@ end
 function GUI.SetRosterGuild(name) roster.guild = name or "*"; roster.sel = nil; GUI.RefreshRoster() end
 
 function GUI.EditMyNote()
-    local me = ns.roster and ns.roster[ns.NormalizeName(UnitName("player") or "")]
+    local me = (ns.rosterByGUID and ns.playerGUID and ns.rosterByGUID[ns.playerGUID]) or (ns.roster and ns.roster[ns.playerNorm or ""])
     if not me then
         ns:Print(IsInGuild() and "Your guild roster hasn't loaded yet; try again in a moment." or "You are not in a guild.")
         ns:RequestRoster()

@@ -102,8 +102,25 @@ do
 end
 -- What a sealed message is bound to: who sent it, and to whom (a whisper
 -- can't be passed on as someone else's, or to someone else).
+-- A sealed message is bound to who sent it (and, for a whisper, to whom), by
+-- the name the game shows for them ("Asterion Sumarr"). RUIN before 0.9.7
+-- bound UnitName's first word only ("Asterion"), which no receiver could
+-- match: a receiver tries that spelling too.
 local function sealedFor(scope, from, to)
-    return scope .. "|" .. ns.NormalizeName(from or "") .. ">" .. ns.NormalizeName(to or "")
+    return scope .. "|" .. from .. ">" .. to
+end
+local function spellings(name, extra)
+    local out, seen = {}, {}
+    local function add(v) if v and v ~= "" and not seen[v] then seen[v] = true; out[#out + 1] = v end end
+    add(ns.NormalizeName(name or ""))
+    add(extra)
+    add(ns.FirstName(name))
+    return out
+end
+-- is this sender me (the game echoes my own channel messages back)?
+function Comms:IsMe(sender)
+    local n = ns.NormalizeName(sender or "")
+    return n ~= "" and n == ns.playerNorm
 end
 function Comms:Encrypting() return ns.Org ~= nil and ns.Org.Encrypted ~= nil and ns.Org:Encrypted() end
 
@@ -116,8 +133,8 @@ local function frames(kind, payload, scope, target)
             ns:Debug("no data key yet: not sending " .. tostring(kind))
             return nil
         end
-        local to = scope == "PEER" and target or scope
-        local sealed = C.Seal(key, kind .. "\031" .. payload, sealedFor(scope, ns.playerName, to))
+        local to = ns.NormalizeName(scope == "PEER" and target or scope)
+        local sealed = C.Seal(key, kind .. "\031" .. payload, sealedFor(scope, ns.NormalizeName(ns.playerName), to))
         payload = tostring(r) .. ":" .. C.EncodeNul(sealed)
         kind = "E"
     end
@@ -472,7 +489,7 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     end
     if prefix ~= ns.PREFIX or type(text) ~= "string" then return end
     if sender then Comms:PeerSeen(sender) end
-    if ns.playerNorm and ns.NormalizeName(sender) == ns.playerNorm then return end
+    if ns.playerNorm and Comms:IsMe(sender) then return end
 
     local scope
     if chatType == "GUILD" then
@@ -542,8 +559,16 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
         end
         local sealed = key and C.DecodeNul(body)
         if not sealed then return end
-        local to = scope == "PEER" and ns.playerName or scope
-        local plain = C.Open(key, sealed, sealedFor(scope, sender, to))
+        local froms = spellings(sender)
+        local tos = scope == "PEER" and spellings(ns.playerName, ns.NormalizeName(ns.playerShort or "")) or { ns.NormalizeName(scope) }
+        local plain
+        for _, from in ipairs(froms) do
+            for _, to in ipairs(tos) do
+                plain = C.Open(key, sealed, sealedFor(scope, from, to))
+                if plain then break end
+            end
+            if plain then break end
+        end
         if not plain then
             if NL then NL.Note("in", scope, "can't open", sender, nil, "round " .. tostring(r)) end
             return

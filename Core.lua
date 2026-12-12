@@ -325,6 +325,11 @@ function ns:ScanRoster()
             end
             roster[ns.NormalizeName(name)] = entry
             if guid then byGUID[guid] = entry end
+            -- my own name as everyone else sees it: UnitName gives only the
+            -- first word on WoW Forever ("Asterion" for "Asterion Sumarr")
+            if guid and guid == ns.playerGUID and name ~= ns.playerName then
+                ns.playerName, ns.playerNorm = name, ns.NormalizeName(name)
+            end
         end
     end
     ns.roster, ns.rosterByGUID = roster, byGUID
@@ -363,6 +368,7 @@ ns:RegisterEvent("PLAYER_LOGIN", function()
     adoptDB()
     ns.playerGUID = UnitGUID("player")
     ns.playerName = UnitName("player")
+    ns.playerShort = ns.playerName          -- (the full name comes from the guild roster)
     ns.playerNorm = ns.NormalizeName(ns.playerName)
     ns.loggedIn = true
 

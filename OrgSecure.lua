@@ -423,9 +423,10 @@ local function takeAttestation(d, sender)
     if not (k and type(k.pk) == "string" and d.org == k.org and type(d.n) == "string" and type(d.s) == "string") then return false end
     local e = tonumber(d.e)
     if not e or e <= now() or e > now() + ATTEST_FOR + 86400 then return false end
-    if ns.NormalizeName(d.n) ~= ns.NormalizeName(sender) or not Org.NameListed(sender, k) then return false end
+    if not ns.SameName(d.n, sender) or not Org.NameListed(sender, k) then return false end
     local sig = C.Unhex(d.s)
-    if not (sig and C.VerifyCached(C.Unhex(k.pk), attestMessage(k.org, k.pk, sender, e), sig)) then return false end
+    -- signed for the name it gives (before 0.9.7 the admin's client wrote only the first word)
+    if not (sig and C.VerifyCached(C.Unhex(k.pk), attestMessage(k.org, k.pk, d.n, e), sig)) then return false end
     local s = attestStore(k.org)
     local norm = ns.NormalizeName(sender)
     if (s[norm] or 0) < e then s[norm] = e; ns:Fire("PEERS_CHANGED") end

@@ -197,13 +197,24 @@ function Org:AdminNames(k)
     return (k and type(k.an) == "table") and k.an or {}
 end
 
-local function nameListed(name, k)
+-- exact: only the full name counts. Otherwise a first name alone (as RUIN
+-- before 0.9.7 wrote the admin's names) matches too, until the list has that
+-- character's full name.
+local function nameListed(name, k, exact)
     if type(name) ~= "string" or name == "" then return false end
-    local n = ns.NormalizeName(name)
+    local n, first = ns.NormalizeName(name), ns.FirstName(name)
+    local bare, full = false, false
     for _, a in ipairs(Org:AdminNames(k)) do
-        if type(a) == "string" and ns.NormalizeName(a) == n then return true end
+        if type(a) == "string" then
+            if ns.NormalizeName(a) == n then return true end
+            if a:find("[%s%-]") then
+                if ns.FirstName(a) == first then full = true end
+            elseif ns.NormalizeName(a) == first then
+                bare = true
+            end
+        end
     end
-    return false
+    return bare and not full and not exact
 end
 Org.NameListed = nameListed
 
@@ -223,7 +234,7 @@ function Org:IsAdminName(name, k)
 end
 
 local function addAdminName(k, name)
-    if not (k and name) or nameListed(name, k) then return false end
+    if not (k and name) or nameListed(name, k, true) then return false end
     k.an = type(k.an) == "table" and k.an or {}
     table.insert(k.an, 1, name)
     while #k.an > MAX_ADMIN_NAMES do table.remove(k.an) end
@@ -1139,7 +1150,7 @@ end)
 ns:Subscribe("LOGIN", function()
     C_Timer.After(20, function()
         local k = Org:Get()
-        if not (k and Org:IsAdmin() and ns.playerName) or nameListed(ns.playerName, k) then return end
+        if not (k and Org:IsAdmin() and ns.playerName) or nameListed(ns.playerName, k, true) then return end
         local oldOC = k.oc and k.oc.n
         addAdminName(k, ns.playerName)
         k.rev = nextRev(k)
