@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Fixed: the guild bank wasn't logged.** The game sends a bank tab's items only after RUIN asks for that tab, so snapshots came out empty. RUIN now asks for each tab you may view in turn and reads it once its items arrive. Each tab keeps its newest look, so a member who may view fewer tabs no longer wipes the others.
+
 ## 0.9.7
 
 - **Fixed: the org channel carried almost nothing between players.** On WoW Forever the game names a message's sender "Asterion Sumarr", but RUIN signed and addressed everything with just "Asterion" (all the game gives for your own name). No other player could open a sealed org message, so org chat, org warnings, Muster events, rosters and everything else on the org channel was lost, and the admin's own characters weren't recognized. RUIN now uses your full name, read from your guild roster, and still reads messages from players who haven't updated yet.

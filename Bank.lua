@@ -28,63 +28,139 @@ end
 -- The latest snapshot of your guild's bank, or nil.
 function Bank:Snapshot() return ns.guildName and store()[ns.guildName] or nil end
 
-local function take()
-    if not (Bank:Available() and ns.guildName) then return end
-    local snap = { t = now(), by = ns.playerName, money = GetGuildBankMoney and (tonumber(GetGuildBankMoney()) or 0) or 0, tabs = {} }
-    for tab = 1, GetNumGuildBankTabs() or 0 do
-        local name, _, viewable = GetGuildBankTabInfo(tab)
-        if viewable then
-            local items, order = {}, {}
-            for slot = 1, SLOTS do
-                local _, count = GetGuildBankItemInfo(tab, slot)
-                local link = GetGuildBankItemLink and GetGuildBankItemLink(tab, slot)
-                local id = link and tonumber(link:match("item:(%d+)"))
-                if id then
-                    if not items[id] then items[id] = 0; order[#order + 1] = id end
-                    items[id] = items[id] + (tonumber(count) or 1)
-                    if ns.Items then ns.Items.RememberLinks(link) end
-                end
-            end
-            local list = {}
-            for _, id in ipairs(order) do list[#list + 1] = { id, items[id] } end
-            snap.tabs[#snap.tabs + 1] = { n = tostring(name or ("Tab " .. tab)):sub(1, 24), i = list }
+-- The game sends a guild bank tab's items only after it is asked for that
+-- tab, one tab at a time. So the tabs you may view are asked for one after
+-- another, and each is read only once its items have arrived: a tab that
+-- hasn't loaded is never taken for an empty one.
+local function readTab(tab)
+    local name, _, viewable = GetGuildBankTabInfo(tab)
+    if not viewable then return nil end
+    local items, order = {}, {}
+    for slot = 1, SLOTS do
+        local _, count = GetGuildBankItemInfo(tab, slot)
+        local link = GetGuildBankItemLink and GetGuildBankItemLink(tab, slot)
+        local id = link and tonumber(link:match("item:(%d+)"))
+        if id then
+            if not items[id] then items[id] = 0; order[#order + 1] = id end
+            items[id] = items[id] + (tonumber(count) or 1)
+            if ns.Items then ns.Items.RememberLinks(link) end
         end
     end
+    local list = {}
+    for _, id in ipairs(order) do list[#list + 1] = { id, items[id] } end
+    return { n = tostring(name or ("Tab " .. tab)):sub(1, 24), x = tab, i = list, t = now(), by = ns.playerName }
+end
+
+-- Put tabs into the stored snapshot: each tab is kept as its newest look, so
+-- a member who may view fewer tabs doesn't wipe the ones they can't see.
+-- (Tabs are matched by number, or by name from older RUIN that sent none.)
+local function merge(snap, tabs, money, t, by)
+    snap.tabs = type(snap.tabs) == "table" and snap.tabs or {}
+    for _, tab in ipairs(tabs) do
+        local at
+        for i, old in ipairs(snap.tabs) do
+            if (tab.x and old.x == tab.x) or (not (tab.x and old.x) and old.n == tab.n) then at = i; break end
+        end
+        if not at then snap.tabs[#snap.tabs + 1] = tab
+        elseif (snap.tabs[at].t or 0) <= (tab.t or t) then snap.tabs[at] = tab end
+    end
+    table.sort(snap.tabs, function(a, b) return (a.x or 99) < (b.x or 99) end)
+    if t >= (snap.t or 0) then snap.t, snap.by, snap.money = t, by, money end
+    return snap
+end
+
+local session                 -- the bank visit under way: { tabs = {}, queue = {} }
+local function finish()
+    if not (session and ns.guildName) then return end
+    local s = session
+    session = nil
+    local tabs = {}
+    for _, tab in pairs(s.tabs) do tabs[#tabs + 1] = tab end
+    if #tabs == 0 then return end
+    table.sort(tabs, function(a, b) return a.x < b.x end)
+    local money = GetGuildBankMoney and (tonumber(GetGuildBankMoney()) or 0) or 0
+    local snap = merge(store()[ns.guildName] or {}, tabs, money, now(), ns.playerName)
     store()[ns.guildName] = snap
-    ns.Comms:Send("BANKSNAP", snap, "GUILD", nil, ns.Comms.PRIORITY.BULK)
+    ns.Comms:Send("BANKSNAP", { t = now(), by = ns.playerName, money = money, tabs = tabs }, "GUILD", nil, ns.Comms.PRIORITY.BULK)
     ns:Fire("BANK_CHANGED")
 end
 
-local pending = false
-local function scheduleTake()
-    if pending then return end
-    pending = true
-    C_Timer.After(2, function() pending = false; take() end)
+local function askNext()
+    if not session then return end
+    local tab = table.remove(session.queue, 1)
+    if not tab then
+        C_Timer.After(0.5, finish)
+        return
+    end
+    session.asking = tab
+    if QueryGuildBankTab then pcall(QueryGuildBankTab, tab) end
+    -- no answer in 3 seconds: read what there is and go on
+    local mine = session
+    C_Timer.After(3, function()
+        if session == mine and session.asking == tab then
+            session.tabs[tab] = readTab(tab)
+            askNext()
+        end
+    end)
 end
 
 local function opened()
-    if not Bank:Available() then return end
+    if not (Bank:Available() and ns.guildName) then return end
+    session = { tabs = {}, queue = {} }
     for tab = 1, GetNumGuildBankTabs() or 0 do
         local _, _, viewable = GetGuildBankTabInfo(tab)
-        if viewable and QueryGuildBankTab then pcall(QueryGuildBankTab, tab) end
+        if viewable then session.queue[#session.queue + 1] = tab end
     end
-    scheduleTake()
+    askNext()
 end
 
-ns:RegisterEvent("GUILDBANKFRAME_OPENED", opened)
-ns:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED", function() scheduleTake() end)
+-- a tab's items arrived (or changed while you're at the bank)
+local reread = false
+local function slotsChanged()
+    if session and session.asking then
+        local tab = session.asking
+        session.asking = nil
+        C_Timer.After(0.2, function()
+            if session then session.tabs[tab] = readTab(tab); askNext() end
+        end)
+    elseif not session and not reread and GetCurrentGuildBankTab then
+        -- something moved after the visit's snapshot: take the tab on show again
+        reread = true
+        C_Timer.After(2, function()
+            reread = false
+            local tab = GetCurrentGuildBankTab()
+            local t = tab and readTab(tab)
+            if t and ns.guildName and GuildBankFrame and GuildBankFrame:IsShown() then
+                session = { tabs = { [tab] = t }, queue = {} }
+                finish()
+            end
+        end)
+    end
+end
+
+local function closed()
+    if session then finish() end
+end
+
+-- (GUILDBANKFRAME_OPENED on older clients; the interaction events on newer)
+pcall(ns.RegisterEvent, ns, "GUILDBANKFRAME_OPENED", opened)
+pcall(ns.RegisterEvent, ns, "GUILDBANKFRAME_CLOSED", closed)
+ns:RegisterEvent("GUILDBANKBAGSLOTS_CHANGED", slotsChanged)
 ns:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, kind)
     local banker = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.GuildBanker
     if banker and kind == banker then opened() end
+end)
+ns:RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(_, kind)
+    local banker = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.GuildBanker
+    if banker and kind == banker then closed() end
 end)
 
 ns.Comms:Register("BANKSNAP", function(d, sender, scope)
     if scope ~= "GUILD" or not ns.guildName or type(d.tabs) ~= "table" then return end
     if not (ns.roster and ns.roster[norm(sender)]) then return end
-    local cur = store()[ns.guildName]
     local t = ns.SaneTime(d.t)
-    if not t or (cur and (cur.t or 0) >= t) then return end
-    local snap = { t = t, by = sender, money = tonumber(d.money) or 0, tabs = {} }
+    if not t then return end
+    local tabs = {}
     for i, tab in ipairs(d.tabs) do
         if i > 12 or type(tab) ~= "table" then break end
         local list = {}
@@ -92,9 +168,11 @@ ns.Comms:Register("BANKSNAP", function(d, sender, scope)
             if j > SLOTS then break end
             if type(it) == "table" and tonumber(it[1]) then list[#list + 1] = { tonumber(it[1]), tonumber(it[2]) or 1 } end
         end
-        snap.tabs[#snap.tabs + 1] = { n = tostring(tab.n or ("Tab " .. i)):sub(1, 24), i = list }
+        local x = tonumber(tab.x)
+        tabs[#tabs + 1] = { n = tostring(tab.n or ("Tab " .. i)):sub(1, 24), x = (x and x >= 1 and x <= 12) and x or nil,
+            i = list, t = ns.SaneTime(tab.t) or t, by = sender }
     end
-    store()[ns.guildName] = snap
+    store()[ns.guildName] = merge(store()[ns.guildName] or {}, tabs, tonumber(d.money) or 0, t, sender)
     ns:Fire("BANK_CHANGED")
 end)
 
