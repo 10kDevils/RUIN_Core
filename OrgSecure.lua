@@ -22,6 +22,7 @@ ns.OrgSecure = Sec
 
 local GRACE = 900                 -- the previous data key still opens messages this long
 local ROTATE_WEEK = 7 * 86400
+local ACTIVE_REFRESH = 7 * 86400   -- how often the admin's client renews "the admin is active" (key field at)
 local ROTATE_GAP = 6 * 3600       -- departures rotate the data key at most this often (kept across logins)
 local ATTEST_FOR = 7 * 86400
 local ROSTER_TRUST = 6 * 3600     -- an org roster copy vouches for its members this long
@@ -161,7 +162,7 @@ function Org:VerifyMember(name, trust)
     if type(name) ~= "string" then return false end
     local k = Org:Get()
     if not k then return false end
-    if Org:IsAdminName(name) then return true end
+    if Org:IsAdminName(name) or Org:IsTechName(name) then return true end
     local g = rosterGuildOf(name, trust)
     if g and k.guilds[g] then return true end
     -- their guild's roster is known and they're not on it: not a member
@@ -241,7 +242,7 @@ function Sec.NoteMemberKey() mkeySeen = GetTime() end
 -- key from the org channel (signed: they check it), then asks for the data
 -- key. One member sends it, a minute apart at most.
 local function catchUpOthers(k)
-    if type(k.pk) ~= "string" or not (Org:MyGuildInOrg() or Org:IsAdmin()) then return end
+    if type(k.pk) ~= "string" or not (Org:MyGuildInOrg() or Org:CanManage()) then return end
     if GetTime() - lastCatchUp < 60 then return end
     lastCatchUp = GetTime()
     C_Timer.After(2 + math.random() * 10, function()
@@ -273,7 +274,7 @@ ns.Comms:Register("DKREQ", function(d, sender, scope)
     -- hold an older org key too (which can't read anything now)
     local stale = (tonumber(d.r) or 0) < r
     if not stale and tonumber(d.r) ~= r then return end
-    if not (Org:AmOfficer() or Org:IsAdmin()) then return end
+    if not (Org:AmOfficer() or Org:CanManage()) then return end
     local n = ns.NormalizeName(sender)
     if answered[n] and GetTime() < answered[n] then return end
     if Org:VerifyMember(sender, 3 * 86400) ~= true or not Sec.VersionOk(d.v) then return end
@@ -306,7 +307,7 @@ local function lastRotate() return tonumber(ns.db and ns.db.orgLastRotate) or 0 
 
 function Org:RotateDataKey()
     local k = Org:Get()
-    if not (k and Org:IsAdmin() and Org.MySeed(k)) then return false, "Only the org admin can change the data key." end
+    if not (k and Org.SignerSeed(k)) then return false, "Only the org admin or the Technical Officer can change the data key." end
     Org.NewDataKey(k)
     k.rev = Org.NextRev(k)
     ns.db.orgLastRotate = now()
@@ -317,12 +318,12 @@ end
 local function departed() return tonumber(ns.db and ns.db.orgDeparted) or 0 end
 
 local function scheduleRotate()
-    if rotatePending or departed() <= 0 or not Org:IsAdmin() then return end
+    if rotatePending or departed() <= 0 or not Org:CanManage() then return end
     rotatePending = true
     local wait = math.max(120, lastRotate() + ROTATE_GAP - now())
     C_Timer.After(wait, function()
         rotatePending = false
-        if departed() <= 0 or not Org:IsAdmin() then return end
+        if departed() <= 0 or not Org:CanManage() then return end
         -- (a reload can't have moved the time on: check again)
         if now() - lastRotate() < ROTATE_GAP - 5 then scheduleRotate(); return end
         local n = departed()
@@ -334,7 +335,7 @@ end
 Org.ScheduleRotate = scheduleRotate
 
 function Org:NoteDepartures(n)
-    if not Org:IsAdmin() then return end
+    if not Org:CanManage() then return end
     ns.db.orgDeparted = departed() + (tonumber(n) or 0)
     scheduleRotate()
 end
@@ -343,7 +344,7 @@ end
 ns:Subscribe("LOGIN", function() C_Timer.After(30, scheduleRotate) end)
 
 ns.Comms:Register("MLEFT", function(d, sender, scope)
-    if scope ~= "OFFICERS" or not Org:IsAdmin() then return end
+    if scope ~= "OFFICERS" or not Org:CanManage() then return end
     local k = Org:Get()
     if not (k and type(d.g) == "string" and k.guilds[d.g]) then return end
     Org:NoteDepartures(math.min(50, tonumber(d.n) or 1))
@@ -352,7 +353,7 @@ end)
 -- Officers (and the admin) watch their own guild's roster for departures.
 ns:Subscribe("ROSTER_UPDATED", function()
     local k = Org:Get()
-    if not (k and ns.guildName and k.guilds[ns.guildName] and (Org:AmOfficer() or Org:IsAdmin())) then return end
+    if not (k and ns.guildName and k.guilds[ns.guildName] and (Org:AmOfficer() or Org:CanManage())) then return end
     local count, nowSet = 0, {}
     for norm in pairs(ns.roster or {}) do count = count + 1; nowSet[norm] = true end
     if count == 0 then return end
@@ -370,7 +371,7 @@ ns:Subscribe("ROSTER_UPDATED", function()
     nowSet._n = count
     ns.db.guildMembers[key] = nowSet
     if gone > 0 then
-        if Org:IsAdmin() then Org:NoteDepartures(gone)
+        if Org:CanManage() then Org:NoteDepartures(gone)
         elseif k.oc then ns.Comms:Send("MLEFT", { g = ns.guildName, n = gone }, "OFFICERS", nil, ns.Comms.PRIORITY.NORMAL) end
     end
 end)
@@ -379,13 +380,16 @@ end)
 -- Admin attestations
 ---------------------------------------------------------------------------
 local function attestMessage(org, pk, name, e) return ("RUINA1|%s|%s|%s|%d"):format(org, pk, ns.NormalizeName(name), e) end
-local function attestStore(org)
+-- tech: the Technical Officer's (their own public key) rather than the admin's
+local function attestStore(org, tech)
     if not ns.db then return {} end
-    ns.db.adminSeen = type(ns.db.adminSeen) == "table" and ns.db.adminSeen or {}
-    local s = ns.db.adminSeen[org]
-    if type(s) ~= "table" or s.pk ~= (Org:Get() or {}).pk then
-        s = { pk = (Org:Get() or {}).pk, names = {} }
-        ns.db.adminSeen[org] = s
+    local field = tech and "techSeen" or "adminSeen"
+    ns.db[field] = type(ns.db[field]) == "table" and ns.db[field] or {}
+    local pk = tech and Org.TechPk(Org:Get() or {}) or (Org:Get() or {}).pk
+    local s = ns.db[field][org]
+    if type(s) ~= "table" or s.pk ~= pk then
+        s = { pk = pk, names = {} }
+        ns.db[field][org] = s
     end
     return s.names
 end
@@ -396,23 +400,32 @@ function Org.Attested(norm, k)
     local e = attestStore(k.org)[norm]
     return type(e) == "number" and e > now()
 end
+function Org.TechAttested(norm, k)
+    k = k or Org:Get()
+    if not (k and Org.TechPk(k)) then return false end
+    local e = attestStore(k.org, true)[norm]
+    return type(e) == "number" and e > now()
+end
 
 local lastAttestSent = -999
 function Org:SendAttestation(force)
     local k = Org:Get()
     local seed = k and Org.MySeed(k)
+    local tech = false
+    if k and not seed then seed, tech = Org.MyTechSeed(k), true end
     if not (seed and ns.playerName) then return end
+    local pk = tech and Org.TechPk(k) or k.pk
     if not force and GetTime() - lastAttestSent < 30 then return end
     lastAttestSent = GetTime()
     ns.db.myAttest = type(ns.db.myAttest) == "table" and ns.db.myAttest or {}
-    local key = k.org .. "/" .. ns.NormalizeName(ns.playerName) .. "/" .. k.pk
+    local key = k.org .. "/" .. ns.NormalizeName(ns.playerName) .. "/" .. pk
     local a = ns.db.myAttest[key]
     if not (type(a) == "table" and type(a.e) == "number" and a.e - now() > ATTEST_FOR / 2) then
         local e = now() + ATTEST_FOR
-        a = { e = e, s = C.Hex(C.Sign(seed, attestMessage(k.org, k.pk, ns.playerName, e))) }
+        a = { e = e, s = C.Hex(C.Sign(seed, attestMessage(k.org, pk, ns.playerName, e))) }
         ns.db.myAttest[key] = a
     end
-    local msg = { org = k.org, n = ns.playerName, e = a.e, s = a.s }
+    local msg = { org = k.org, n = ns.playerName, e = a.e, s = a.s, r = tech and "t" or nil }
     if ns.Comms:IsJoined("ORG") then ns.Comms:Send("ADMINHI", msg, "ORG", nil, ns.Comms.PRIORITY.NORMAL)
     elseif IsInGuild and IsInGuild() then ns.Comms:Send("ADMINHI", msg, "GUILD", nil, ns.Comms.PRIORITY.NORMAL) end
 end
@@ -423,11 +436,14 @@ local function takeAttestation(d, sender)
     if not (k and type(k.pk) == "string" and d.org == k.org and type(d.n) == "string" and type(d.s) == "string") then return false end
     local e = tonumber(d.e)
     if not e or e <= now() or e > now() + ATTEST_FOR + 86400 then return false end
-    if not ns.SameName(d.n, sender) or not Org.NameListed(sender, k) then return false end
+    local tech = d.r == "t"
+    local pk = tech and Org.TechPk(k) or k.pk
+    if not pk or not ns.SameName(d.n, sender) then return false end
+    if not (tech and Org.TechListed(sender, k) or (not tech and Org.NameListed(sender, k))) then return false end
     local sig = C.Unhex(d.s)
     -- signed for the name it gives (before 0.9.7 the admin's client wrote only the first word)
-    if not (sig and C.VerifyCached(C.Unhex(k.pk), attestMessage(k.org, k.pk, d.n, e), sig)) then return false end
-    local s = attestStore(k.org)
+    if not (sig and C.VerifyCached(C.Unhex(pk), attestMessage(k.org, pk, d.n, e), sig)) then return false end
+    local s = attestStore(k.org, tech)
     local norm = ns.NormalizeName(sender)
     if (s[norm] or 0) < e then s[norm] = e; ns:Fire("PEERS_CHANGED") end
     return true
@@ -446,7 +462,7 @@ end)
 
 -- A hello asking for answers: the admin answers with an attestation.
 function Org:OnHelloRequest()
-    if Org:IsAdmin() then C_Timer.After(1 + math.random() * 3, function() Org:SendAttestation(false) end) end
+    if Org:CanManage() then C_Timer.After(1 + math.random() * 3, function() Org:SendAttestation(false) end) end
 end
 
 ---------------------------------------------------------------------------
@@ -472,6 +488,7 @@ function Org:Upgrade()
         Org:SendAttestation(true)
         return
     end
+    if Org:IsTech() then Org:SendAttestation(true) end
     if not Org:IsAdmin() then
         -- the admin's own character without its signing seed (a new PC, a reinstall)
         if ns.playerGUID and k.admin == ns.playerGUID then
@@ -483,6 +500,9 @@ function Org:Upgrade()
     if type(k.av) ~= "string" or ns.CompareVersions(ns.VERSION, k.av) > 0 then k.av = ns.VERSION; changed = true end
     if not k.mv then k.mv = ns.MIN_SUPPORTED; changed = true end
     if not Org:DataKey() or now() - (tonumber(k.dkt) or 0) > ROTATE_WEEK then Org.NewDataKey(k); changed = true end
+    -- the admin is active: keep the key saying so (the Technical Officer may
+    -- take over only after 30 days without it)
+    if now() - (tonumber(k.at) or 0) > ACTIVE_REFRESH then changed = true end
     if changed then
         k.rev = Org.NextRev(k)
         Org.PublishEdit(k)
@@ -497,15 +517,21 @@ end)
 local attestedPk
 ns:Subscribe("KEY_CHANGED", function()
     local k = Org:Get()
-    if k and type(k.pk) == "string" and attestedPk ~= k.pk and Org:IsAdmin() then
-        attestedPk = k.pk
+    -- by role too: a Technical Officer who takes over keeps the same key
+    local mine = k and (Org:IsAdmin() and ("a" .. k.pk) or (Org:IsTech() and ("t" .. tostring(Org.TechPk(k)))))
+    if mine and attestedPk ~= mine then
+        attestedPk = mine
         C_Timer.After(2, function() Org:SendAttestation(true) end)
     end
 end)
 C_Timer.NewTicker(3600, function()
     local k = Org:Get()
-    if k and Org:IsAdmin() and type(k.pk) == "string" and now() - (tonumber(k.dkt) or 0) > ROTATE_WEEK then Org:RotateDataKey() end
-    if k and Org:IsAdmin() then Org:SendAttestation(false) end
+    if k and Org:CanManage() and type(k.pk) == "string" and now() - (tonumber(k.dkt) or 0) > ROTATE_WEEK then Org:RotateDataKey()
+    elseif k and Org:IsAdmin() and type(k.pk) == "string" and now() - (tonumber(k.at) or 0) > ACTIVE_REFRESH then
+        k.rev = Org.NextRev(k)
+        Org.PublishEdit(k)
+    end
+    if k and Org:CanManage() then Org:SendAttestation(false) end
 end)
 C_Timer.NewTicker(10, askForDataKey)
 
@@ -564,7 +590,7 @@ end
 
 function Org:SetMinVersion(v)
     local k = Org:Get()
-    if not (k and Org:IsAdmin() and Org.MySeed(k)) then return false, "Only the org admin can set the org's minimum version." end
+    if not (k and Org.SignerSeed(k)) then return false, "Only the org admin or the Technical Officer can set the org's minimum version." end
     local ok = false
     for _, c in ipairs(Org:MinVersionChoices()) do if c == v then ok = true end end
     if not ok then return false, "Pick one of the versions listed." end
@@ -681,8 +707,10 @@ local function fromB32(text)
     return table.concat(out)
 end
 
+-- The admin's code, or the Technical Officer's (for their own key).
 function Org:RecoveryCode()
-    local seed = Org.MySeed(Org:Get())
+    local k = Org:Get()
+    local seed = k and (Org.MySeed(k) or Org.MyTechSeed(k))
     if not seed then return nil end
     local s = toB32(seed)
     local groups = {}
@@ -694,7 +722,15 @@ function Org:Recover(code)
     local k = Org:Get()
     if not (k and type(k.pk) == "string") then return false, "Load the org key first (Import key), then type the recovery code." end
     local seed = fromB32(code)
-    if not seed or Org.PkOf(seed) ~= k.pk then return false, "That recovery code isn't this org's admin code." end
+    local tpk = Org.TechPk(k)
+    if seed and tpk and Org.PkOf(seed) == tpk then
+        ns.db.techSeeds = type(ns.db.techSeeds) == "table" and ns.db.techSeeds or {}
+        ns.db.techSeeds[k.org] = C.Hex(seed)
+        ns:Fire("KEY_CHANGED", "edit")
+        C_Timer.After(1, function() Org:Upgrade() end)
+        return true, "tech"
+    end
+    if not seed or Org.PkOf(seed) ~= k.pk then return false, "That recovery code isn't this org's admin or Technical Officer code." end
     ns.db.adminSeeds = type(ns.db.adminSeeds) == "table" and ns.db.adminSeeds or {}
     ns.db.adminSeeds[k.org] = C.Hex(seed)
     ns:Fire("KEY_CHANGED", "edit")

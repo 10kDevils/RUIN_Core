@@ -207,14 +207,19 @@ end
 -- The admin's recovery code: shown to the admin, typed in on another PC.
 function UI:PromptRecovery()
     local code = ns.Org:RecoveryCode()
+    if code and ns.Org:IsTech() then
+        UI:ShowText("Technical Officer recovery code", "Your Technical Officer signing code. Keep it somewhere safe and private (never on stream or in chat): typed in under Settings > Org > Recovery code on another PC or after a reinstall, it makes that account the Technical Officer again. Anyone who has it can help run your org.",
+            code, nil, true)
+        return
+    end
     if code then
         UI:ShowText("Admin recovery code", "Your org admin signing code. Keep it somewhere safe and private (never on stream or in chat): typed in under Settings > Org > Recovery code on another PC or after a reinstall, it makes that account the org admin again. Anyone who has it can run your org.",
             code, nil, true)
         return
     end
-    UI:ShowText("Recover the org admin", "Type the org admin's recovery code (RUIN-XXXX-...). It makes this account the org admin again.", "", function(text)
+    UI:ShowText("Recover the org admin", "Type the org admin's (or the Technical Officer's) recovery code (RUIN-XXXX-...). It makes this account the org admin (or Technical Officer) again.", "", function(text)
         local ok, err = ns.Org:Recover(text)
-        ns:Print(ok and "Recovered: this account is the org admin." or err)
+        ns:Print(ok and (err == "tech" and "Recovered: this account is the org's Technical Officer." or "Recovered: this account is the org admin.") or err)
     end)
 end
 
@@ -255,7 +260,7 @@ function UI:ShowExport()
         ns:Print("No org key to export.")
         return
     end
-    if not ns.Org:IsAdmin() then
+    if not ns.Org:CanManage() then
         ns:Print("Only the org admin can export the org key. Inside your guild, officers share it automatically.")
         return
     end
@@ -299,7 +304,7 @@ end
 
 -- The admin's "Choose new key": a new key phrase, or a random key.
 function UI:PromptNewKey()
-    if not ns.Org:IsAdmin() then return ns:Print("Only the org admin can choose a new key.") end
+    if not ns.Org:CanManage() then return ns:Print("Only the org admin can choose a new key.") end
     UI:ShowText("Choose new key", "Type a new key phrase (6 to 40 characters) that members type under Import key to join, or leave it empty for a new random key.\nEveryone gets new channels: officers online get the new key at once and pass it on; members offline right now need the new phrase or key.",
         ns.Org:Phrase() or "", function(text)
         local ph, err
@@ -321,7 +326,7 @@ UI.PromptRotate = UI.PromptNewKey
 -- The admin: lock characters out of the officer channel (new officer channel
 -- for everyone else).
 function UI:PromptLockOut()
-    if not ns.Org:IsAdmin() then return ns:Print("Only the org admin can lock someone out of the officer channel.") end
+    if not ns.Org:CanManage() then return ns:Print("Only the org admin can lock someone out of the officer channel.") end
     UI:ShowText("Lock out of the officer channel", "The characters to lock out (one per line or comma separated): demoted officers, people who left. A new officer channel goes by whisper to every other officer RUIN knows; offline officers get it from an officer of their guild.",
         "", function(text)
             local names = {}
@@ -385,8 +390,51 @@ function UI:PromptTransferAdmin()
         end, true)
 end
 
+-- The admin names (or replaces, or removes) the Technical Officer.
+function UI:PromptTech()
+    if not ns.Org:IsAdmin() then return ns:Print("Only the org admin can name the Technical Officer.") end
+    local cur = ns.Org:TechNames()[1]
+    local suggest = ""
+    if UnitExists and UnitExists("target") and UnitIsPlayer and UnitIsPlayer("target") then
+        local n, realm = UnitName("target")
+        suggest = (realm and realm ~= "") and (n .. "-" .. realm) or (n or "")
+    end
+    UI:ShowText("Technical Officer", "The character to be the org's Technical Officer: they help run the org with nearly all the admin's tools, but can't hand over the admin, remove guilds or disband the org. If you're away 30 days, they can take the admin over.\nThey must be online, with RUIN, in one of the org's guilds, and accept."
+        .. (cur and ("\n" .. ns.ShortName(cur) .. " is the Technical Officer now: a new name replaces them; type  remove  to remove them.") or ""),
+        suggest, function(text)
+            local name = ns.Trim(text or "")
+            if name == "" then return end
+            if cur and name:lower() == "remove" then
+                UI:ShowConfirm("Remove the Technical Officer", ("Remove %s as the org's Technical Officer?\n\nThey lose the org's settings at once."):format(ns.ShortName(cur)), function()
+                    local ok, res = ns.Org:RemoveTech()
+                    ns:Print(ok and (ns.ShortName(res or cur) .. " is no longer the org's Technical Officer.") or res)
+                    UI:Refresh()
+                end)
+                return
+            end
+            local ok, err = ns.Org:OfferTech(name)
+            ns:Print(ok and ("Asked " .. name .. " to be the org's Technical Officer.") or err)
+        end, true)
+end
+
+-- The Technical Officer takes the admin over (the admin away 30 days).
+function UI:PromptClaimAdmin()
+    if not ns.Org:IsTech() then return ns:Print("Only the Technical Officer can take over the org admin.") end
+    if not ns.Org:CanClaimAdmin() then
+        local _, err = ns.Org:ClaimAdmin()
+        return ns:Print(err)
+    end
+    local k = ns.Org:Get()
+    UI:ShowConfirm("Take over the org admin", ("The %s org admin hasn't been on for %d days.\n\nBecome the org admin? Every member's RUIN follows you, and the org has no Technical Officer until you name one.")
+        :format(k.org, ns.Org:AdminAwayDays() or 30), function()
+        local ok, err = ns.Org:ClaimAdmin()
+        ns:Print(ok and "You are now the org admin. Save your recovery code: Settings > Org > Recovery code." or err)
+        UI:Refresh()
+    end)
+end
+
 function UI:PromptLinks()
-    if not ns.Org:IsAdmin() then
+    if not ns.Org:CanManage() then
         ns:Print("Only the org admin sets the community links. They reach everyone with the org key.")
         return
     end
@@ -864,7 +912,7 @@ local function refreshGuild()
         end
     end
     guild.linksEmpty:SetText(#list == 0 and "No links yet. The org admin adds Discord, the website and streams with Edit (or /ruin key links)." or "")
-    guild.editLinks:SetShown(ns.Org:IsAdmin())
+    guild.editLinks:SetShown(ns.Org:CanManage())
 
     local ovState = UI:OverlordState()
     if ovState == "loaded" then
@@ -1088,6 +1136,10 @@ local function buildSettingsPanel(p)
     settings.links = Wd.Button(keyCard, "Community links", 140, function() UI:PromptLinks() end)
     settings.transfer = Wd.Button(keyCard, "Transfer admin", 120, function() UI:PromptTransferAdmin() end)
     settings.transfer.tip = "Hand the org admin over to another player; they must accept"
+    settings.tech = Wd.Button(keyCard, "Technical Officer", 140, function() UI:PromptTech() end)
+    settings.tech.tip = "Name, replace or remove the player who helps you run the org"
+    settings.claim = Wd.Button(keyCard, "Take over admin", 130, function() UI:PromptClaimAdmin() end)
+    settings.claim.tip = "The org admin has been away 30 days: become the org admin"
     settings.lockout = Wd.Button(keyCard, "Lock out officer", 130, function() UI:PromptLockOut() end)
     settings.lockout.tip = "A new officer channel without the characters you name (demoted officers, people who left)"
     settings.leave = Wd.Button(keyCard, "Leave org", 100, function() UI:PromptLeaveOrg() end)
@@ -1385,7 +1437,9 @@ refreshSettings = function()
     local lines = {}
     if k then
         lines[#lines + 1] = ("Org: |cffffffff%s|r   key rev %d%s%s"):format(ns.Escape(k.org), k.rev,
-            ns.Org:IsAdmin() and ("   " .. C.gold .. "you are the org admin|r") or "",
+            ns.Org:IsAdmin() and ("   " .. C.gold .. "you are the org admin|r")
+                or (ns.Org:IsTech() and ("   " .. C.gold .. "you are the Technical Officer|r"))
+                or (ns.Org:TechNames(k)[1] and ("   Technical Officer: |cffffffff" .. ns.Escape(ns.ShortName(ns.Org:TechNames(k)[1])) .. "|r")) or "",
             k.ph and ("   key phrase: " .. (settings.showPhrase and (C.gold .. ns.Escape(k.ph) .. "|r") or (GREY .. "hidden|r"))) or "")
     else
         lines[#lines + 1] = ns.Org:IsJoining() and (YELLOW .. "Joining with the key phrase...|r waiting for a RUIN member online to send the key.")
@@ -1412,16 +1466,20 @@ refreshSettings = function()
 
     -- Only the buttons that do something for you, in one or two rows.
     local admin = ns.Org:IsAdmin()
+    local tech = not admin and ns.Org:IsTech()
+    local runs = admin or tech
     local row1 = { settings.import }
-    if k and admin then row1[#row1 + 1] = settings.export end
+    if k and runs then row1[#row1 + 1] = settings.export end
     if k and (admin or (k.oc ~= nil and ns.Org:AmOfficer())) then row1[#row1 + 1] = settings.send end
     if not k then row1[#row1 + 1] = settings.create end
-    if k and admin then row1[#row1 + 1] = settings.transfer; row1[#row1 + 1] = settings.disband end
+    if k and admin then row1[#row1 + 1] = settings.transfer; row1[#row1 + 1] = settings.tech; row1[#row1 + 1] = settings.disband end
     if k and not admin then row1[#row1 + 1] = settings.leave end
-    -- the admin's own character on a PC without the signing seed can recover it
-    if k and not admin and k.pk and ns.playerGUID and k.admin == ns.playerGUID then row1[#row1 + 1] = settings.recovery end
-    local row2 = admin and { settings.addGuild, settings.rotate, settings.lockout, settings.links, settings.blockWords } or {}
-    local all = { settings.import, settings.export, settings.send, settings.create, settings.transfer, settings.leave, settings.disband, settings.lockout, settings.addGuild, settings.rotate, settings.links, settings.blockWords, settings.recovery, settings.minVersion }
+    if k and tech and ns.Org:CanClaimAdmin() then row1[#row1 + 1] = settings.claim end
+    -- the admin's (or Technical Officer's) own character on a PC without the signing seed can recover it
+    if k and not runs and k.pk and ns.playerGUID and (k.admin == ns.playerGUID or (type(k.tc) == "table" and k.tc.g == ns.playerGUID)) then row1[#row1 + 1] = settings.recovery end
+    local row2 = runs and { settings.addGuild, settings.rotate, settings.lockout, settings.links, settings.blockWords } or {}
+    settings.adminLabel:SetText(C.gold .. (tech and "Technical|r" or "Org admin|r"))
+    local all = { settings.import, settings.export, settings.send, settings.create, settings.transfer, settings.tech, settings.claim, settings.leave, settings.disband, settings.lockout, settings.addGuild, settings.rotate, settings.links, settings.blockWords, settings.recovery, settings.minVersion }
     for _, b in ipairs(all) do b:Hide() end
     local function place(list, y, x0)
         local prev
@@ -1438,7 +1496,7 @@ refreshSettings = function()
     settings.adminLabel:SetShown(#row2 > 0)
     place(row2, -130, 82)
     -- the admin's recovery code and the org minimum version, in the card's top right
-    if admin and k and k.pk then
+    if runs and k and k.pk then
         settings.minVersion:ClearAllPoints()
         settings.minVersion:SetPoint("TOPRIGHT", settings.keyCard, "TOPRIGHT", -10, -32)
         settings.minVersion:SetWidth(200)
@@ -1465,9 +1523,9 @@ refreshSettings = function()
     settings.guildCard:ClearAllPoints()
     settings.guildCard:SetPoint("TOPLEFT", showGS and settings.gsCard or settings.keyCard, "BOTTOMLEFT", 0, -10)
     settings.guildCard:SetPoint("BOTTOMRIGHT", settings.guildCard:GetParent(), "BOTTOMRIGHT", 0, 0)
-    -- the admin's guild list
-    settings.guildCard:SetShown(admin)
-    if admin then
+    -- the admin's guild list (the Technical Officer's too: only the admin removes or renames)
+    settings.guildCard:SetShown(runs)
+    if runs then
         local list = {}
         for _, name in ipairs(ns.Org:GuildNames()) do
             local g = k.guilds[name]
@@ -1485,7 +1543,7 @@ refreshSettings = function()
             settings.gRankValue = found.o
         end
         settings.gRank:Refresh()
-        setEnabled(settings.gRemove, #list > 1)
+        setEnabled(settings.gRemove, admin and #list > 1)
     end
     for _, c in ipairs(settings.checks) do c:Refresh() end
     -- Officer chat only matters to officers.

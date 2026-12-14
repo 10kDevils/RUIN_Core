@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.9
+
+- **Melee and Ranged role icons** (a sword and a bow) beside Tank, Healer and DPS, for RUIN Muster's split of DPS into melee and ranged.
+- **The Technical Officer.** The org admin can name one player (Settings > Org > Technical Officer, or `/ruin key tech <name>`; they accept) to help run the org with nearly all the admin's tools: adding guilds and changing their officer ranks and tags, a new key or key phrase, locking someone out of the officer channel, the data key, the minimum version, community links and block words, and moderation across the org. Only the admin hands over the admin, names or removes the Technical Officer, removes or renames guilds, and disbands the org; every member's RUIN refuses a change from the Technical Officer that goes further. The Technical Officer has a recovery code of their own.
+- **Handing over the admin keeps you on.** Whoever hands the admin over becomes the Technical Officer, unless the org has one already. The new admin can replace or remove them.
+- **If the admin disappears.** When the org admin hasn't been on for 30 days, the Technical Officer can take the admin over (Settings > Org > Take over admin, or `/ruin key claim`), and every member is told. The admin's RUIN keeps the org key saying they're active, so this can't happen while they play.
+
 ## 0.9.8
 
 - **`/ruin lag`: RUIN's slowest moments.** Every module's game events run through RUIN Core, so the game's profiler (`/ruin perf`) counts all of their time as Core. `/ruin lag` names which module and which event or message took the time: the longest, when, and how often over 50 ms, for today. `/ruin lag reset` starts the list over.

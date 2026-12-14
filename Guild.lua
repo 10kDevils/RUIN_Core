@@ -165,7 +165,7 @@ function G:EventRank()
 end
 
 -- officers of the guild, and the org admin whatever their guild rank
-function G:CanChangeSettings() return ns.Org:AmOfficer() or ns.Org:IsAdmin() end
+function G:CanChangeSettings() return ns.Org:AmOfficer() or ns.Org:CanManage() end
 
 function G:CanCreateEvents()
     if G:CanChangeSettings() then return true end
@@ -195,7 +195,7 @@ end
 -- an officer of this guild, or the org admin (by the admin's character list)
 local function isOfficerName(name)
     local e = name and ns.roster and ns.roster[ns.NormalizeName(name)]
-    return (e ~= nil and ns.Org:IsOfficerRank(e.rank)) or (name ~= nil and ns.Org:IsAdminName(name) == true)
+    return (e ~= nil and ns.Org:IsOfficerRank(e.rank)) or (name ~= nil and ns.Org:RunsOrgName(name) == true)
 end
 
 ns.Comms:Register("GSET", function(d, sender, scope)

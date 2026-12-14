@@ -420,15 +420,17 @@ local HELP = {
     "/ruin news - what's new in this version",
     "/ruin status - print connection status",
     "/ruin versions - list RUIN versions seen online",
-    "/ruin key import | join <key phrase> | send [name] | forget  |  export (org admin)",
+    "/ruin key import | join <key phrase> | send [name] | forget  |  export (org admin, Technical Officer)",
     "/ruin setup  (a guide for guild leaders: start an org or join one)",
     "/ruin key create <org name>  (guild master who runs the org)",
-    "/ruin key addguild <guild>, <officer rank>[, <tag>]  (org admin)",
-    "/ruin key editguild <guild>, <new name>, <officer rank>[, <tag>]  (org admin)",
-    "/ruin key removeguild <guild>  |  /ruin key newkey [key phrase]  (org admin)",
-    "/ruin key links - edit the org's community links  (org admin)",
+    "/ruin key addguild <guild>, <officer rank>[, <tag>]  (org admin, Technical Officer)",
+    "/ruin key editguild <guild>, <new name>, <officer rank>[, <tag>]  (org admin, Technical Officer)",
+    "/ruin key removeguild <guild>  |  /ruin key newkey [key phrase]  (org admin, Technical Officer)",
+    "/ruin key links - edit the org's community links  (org admin, Technical Officer)",
     "/ruin key transfer <name> - hand the org admin over to them  (org admin)",
-    "/ruin key lockout <name>[, name] - new officer channel without them  (org admin)",
+    "/ruin key tech <name> | tech remove - name or remove the Technical Officer  (org admin)",
+    "/ruin key claim - take over the org admin after the admin has been away 30 days  (Technical Officer)",
+    "/ruin key lockout <name>[, name] - new officer channel without them  (org admin, Technical Officer)",
     "/ruin leave - leave the org  |  /ruin disband - end the org for everyone  (org admin)",
     "/ruin bridge on|off - allow relaying for guildmates without RUIN",
     "/ruin chatframe <n> - chat window number for RUIN lines",
@@ -441,7 +443,7 @@ local HELP = {
 function ns:PrintStatus()
     local k = ns.Org:Get()
     if k then
-        ns:Print(("Org %s, key rev %d%s."):format(k.org, k.rev, ns.Org:IsAdmin() and " (you are admin)" or ""))
+        ns:Print(("Org %s, key rev %d%s."):format(k.org, k.rev, ns.Org:IsAdmin() and " (you are admin)" or (ns.Org:IsTech() and " (you are the Technical Officer)" or "")))
     else
         ns:Print("No org key loaded.")
     end
@@ -510,6 +512,16 @@ local function handleKey(rest)
         if arg == "" then return ns.UI:PromptTransferAdmin() end
         local ok, err = Org:OfferAdmin(arg)
         ns:Print(ok and ("Asked " .. arg .. " to take over the org admin. It changes hands when they accept.") or err)
+    elseif sub == "tech" then
+        if arg == "" then return ns.UI:PromptTech() end
+        if arg:lower() == "remove" then
+            local ok, res = Org:RemoveTech()
+            return ns:Print(ok and ((res and ns.ShortName(res) or "The Technical Officer") .. " is no longer the org's Technical Officer.") or res)
+        end
+        local ok, err = Org:OfferTech(arg)
+        ns:Print(ok and ("Asked " .. arg .. " to be the org's Technical Officer.") or err)
+    elseif sub == "claim" then
+        ns.UI:PromptClaimAdmin()
     elseif sub == "links" then
         ns.UI:PromptLinks()
     elseif sub == "leave" then
@@ -519,7 +531,7 @@ local function handleKey(rest)
     elseif sub == "recover" or sub == "recovery" then
         if arg ~= "" then
             local ok, err = Org:Recover(arg)
-            ns:Print(ok and "Recovered: this account is the org admin." or err)
+            ns:Print(ok and (err == "tech" and "Recovered: this account is the org's Technical Officer." or "Recovered: this account is the org admin.") or err)
         else
             ns.UI:PromptRecovery()
         end
@@ -534,7 +546,7 @@ local function handleKey(rest)
         Org:Forget()
         ns:Print("Org key removed from this account.")
     else
-        ns:Print("Key commands: import, join <phrase>, export, send [name], create, addguild, editguild, removeguild, newkey [phrase], links, transfer <name>, lockout <names>, recover [code], minversion [version], datakey, leave, disband, forget")
+        ns:Print("Key commands: import, join <phrase>, export, send [name], create, addguild, editguild, removeguild, newkey [phrase], links, transfer <name>, tech <name>|remove, claim, lockout <names>, recover [code], minversion [version], datakey, leave, disband, forget")
     end
 end
 

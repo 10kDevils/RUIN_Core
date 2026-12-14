@@ -21,7 +21,7 @@ local function now() return GetServerTime and GetServerTime() or time() end
 local function norm(n) return ns.NormalizeName(n or "") end
 
 -- Show the Join screen? When you're not in one of the org's guilds.
-function Recruit:Needed() return not ns.Org:MyGuildInOrg() and not ns.Org:IsAdmin() end
+function Recruit:Needed() return not ns.Org:MyGuildInOrg() and not ns.Org:CanManage() end
 
 -- The org's guilds, from the key (empty without one).
 function Recruit:Guilds()

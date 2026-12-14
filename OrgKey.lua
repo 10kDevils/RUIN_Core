@@ -140,9 +140,113 @@ local function verifyXfer(org, x)
     return C.VerifyCached(fpk, xferMessage(org, x.t, x.r), sig)
 end
 
--- Is k signed by its admin, and (trusted = the admin public key this client
--- already knows) handed over from that admin? Returns ok, why.
-local function verifyKey(k, trusted)
+---------------------------------------------------------------------------
+-- The Technical Officer: one player the admin names to help run the org.
+-- Their account holds a signing seed of its own (RUIN_DB.techSeeds); the key
+-- carries the admin's signed appointment (tc: the officer's public key, by
+-- the admin's) and their characters' names (tn). A key they sign is taken
+-- like the admin's, except that it may not change what only the admin
+-- decides: the admin and their names, the appointment, the hand-overs, when
+-- the admin was last active (at), or drop a guild the admin didn't remove
+-- (the admin's signed removal records, rg). After 30 days without the admin
+-- (by at), the Technical Officer may take the admin over (a claim in xc).
+---------------------------------------------------------------------------
+local TECH_CLAIM_AFTER = 30 * 86400
+local MAX_TECH_NAMES = 10
+local MAX_REMOVED = 12
+Org.TECH_CLAIM_AFTER = TECH_CLAIM_AFTER
+
+local function techMessage(org, t, f) return ("RUINT1|%s|%s|%s"):format(tostring(org), tostring(t), tostring(f)) end
+local function removedMessage(org, name) return ("RUINR1|%s|%s"):format(tostring(org), tostring(name)) end
+local function claimMessage(org, to, rev, a, w)
+    return ("RUINC1|%s|%s|%d|%d|%d"):format(tostring(org), tostring(to), tonumber(rev) or 0, tonumber(a) or 0, tonumber(w) or 0)
+end
+local function hex64(v) return type(v) == "string" and #v == 64 and not v:find("[^0-9a-f]") end
+local function verifySig(pkHex, msg, sigHex)
+    local pk, sig = hex64(pkHex) and C.Unhex(pkHex), type(sigHex) == "string" and C.Unhex(sigHex)
+    return (pk and sig and C.VerifyCached(pk, msg, sig)) and true or false
+end
+
+-- The Technical Officer's public key, when the key names one an admin
+-- appointed: signed by the key's admin, or by the admin who handed over to
+-- them (until the new admin signs it again).
+local function techPk(k)
+    local tc = k and k.tc
+    if type(tc) ~= "table" or not hex64(tc.t) or not hex64(tc.f) or type(k.pk) ~= "string" then return nil end
+    local signerOk = tc.f == k.pk
+    if not signerOk then
+        for _, x in ipairs(type(k.xc) == "table" and k.xc or {}) do
+            if type(x) == "table" and not x.c and x.f == tc.f and x.t == k.pk and verifyXfer(k.org, x) then signerOk = true end
+        end
+    end
+    if signerOk and verifySig(tc.f, techMessage(k.org, tc.t, tc.f), tc.s) then return tc.t end
+    return nil
+end
+Org.TechPk = techPk
+
+-- A Technical Officer's takeover of the admin: their appointment by the
+-- admin they take over from (x.f), signed with their own key, at least 30
+-- days after that admin was last active (x.a).
+local function verifyClaim(org, x)
+    local tc = x.tc
+    if type(tc) ~= "table" or not hex64(tc.t) or tc.t ~= x.t then return false end
+    if tc.f ~= x.f then
+        -- appointed by the admin before: with that admin's hand-over to x.f
+        local h = x.h
+        if not (type(h) == "table" and h.f == tc.f and h.t == x.f and verifyXfer(org, h)) then return false end
+    end
+    if not verifySig(tc.f, techMessage(org, tc.t, tc.f), tc.s) then return false end
+    local a, w = tonumber(x.a), tonumber(x.w)
+    if not (a and w) or w - a < TECH_CLAIM_AFTER or w > ns.Now() + 86400 then return false end
+    return verifySig(x.t, claimMessage(org, x.t, x.r, a, w), x.s)
+end
+
+local function same(a, b)
+    if a == nil or b == nil or type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    return C.Canonical(ns.SanitizeTree(ns.DeepCopy(a))) == C.Canonical(ns.SanitizeTree(ns.DeepCopy(b)))
+end
+
+-- A removal record the admin signed (rg) for this guild name?
+local function removedByAdmin(k, name)
+    for _, r in ipairs(type(k.rg) == "table" and k.rg or {}) do
+        if type(r) == "table" and r.n == name and type(r.s) == "string" then
+            local sig = ns.Base64Decode(r.s)
+            if sig and C.VerifyCached(C.Unhex(k.pk), removedMessage(k.org, name), sig) then return true end
+        end
+    end
+    return false
+end
+
+-- Only while the org has a Technical Officer, and for a week (members that
+-- far behind get the admin's own key soon enough): every byte here travels
+-- with every key message.
+local REMOVED_KEEP = 7 * 86400
+local function pruneRemoved(k)
+    if type(k.rg) ~= "table" then k.rg = nil; return end
+    for i = #k.rg, 1, -1 do
+        local r = k.rg[i]
+        if type(r) ~= "table" or ns.Now() - (tonumber(r.t) or 0) > REMOVED_KEEP then table.remove(k.rg, i) end
+    end
+    while #k.rg > MAX_REMOVED do table.remove(k.rg, 1) end
+    if not techPk(k) or #k.rg == 0 then k.rg = nil end
+end
+-- What a key the Technical Officer signed may not change (cur: the key this
+-- client has, with the same admin key).
+local function techAllowed(k, cur)
+    if not (cur and cur.org == k.org and cur.pk == k.pk) then return true end
+    for _, f in ipairs({ "admin", "an", "tc", "at", "xc", "xt" }) do
+        if not same(k[f], cur[f]) then return false, "changes what only the org admin decides" end
+    end
+    for name in pairs(cur.guilds or {}) do
+        if not k.guilds[name] and not removedByAdmin(k, name) then return false, "removes a guild (only the org admin can)" end
+    end
+    return true
+end
+
+-- Is k signed by its admin (or its Technical Officer), and (trusted = the
+-- admin public key this client already knows) handed over from that admin?
+-- cur: the key this client has. Returns ok, why, signed by the officer.
+local function verifyKey(k, trusted, cur)
     if type(k.pk) ~= "string" or type(k.sig) ~= "string" then return false, "isn't signed by the org admin" end
     local spkHex = k.spk or k.pk
     local xc = type(k.xc) == "table" and k.xc or {}
@@ -150,23 +254,36 @@ local function verifyKey(k, trusted)
     while at ~= k.pk do
         local nextHop
         for _, x in ipairs(xc) do
-            if type(x) == "table" and x.f == at and verifyXfer(k.org, x) then nextHop = x; break end
+            if type(x) == "table" and x.f == at then
+                if x.c then
+                    -- a takeover: not when this client saw the admin active since
+                    local seenLater = cur and cur.pk == at and (tonumber(cur.at) or 0) > (tonumber(x.a) or 0)
+                    if not seenLater and verifyClaim(k.org, x) then nextHop = x; break end
+                elseif verifyXfer(k.org, x) then
+                    nextHop = x; break
+                end
+            end
         end
         if not nextHop then return false, "names an admin your org never handed over to" end
         at, hops = nextHop.t, hops + 1
         if hops > 6 then return false, "names an admin your org never handed over to" end
     end
-    local signerOk = spkHex == k.pk
+    local signerOk, byTech = spkHex == k.pk, false
     if not signerOk then
         -- the hand-over key itself is signed by the admin handing over
         for _, x in ipairs(xc) do
-            if type(x) == "table" and x.t == k.pk and x.f == spkHex and tonumber(x.r) == k.rev and verifyXfer(k.org, x) then signerOk = true end
+            if type(x) == "table" and not x.c and x.t == k.pk and x.f == spkHex and tonumber(x.r) == k.rev and verifyXfer(k.org, x) then signerOk = true end
         end
     end
+    if not signerOk and spkHex == techPk(k) then signerOk, byTech = true, true end
     if not signerOk then return false, "isn't signed by the org admin" end
     local spk, sig = C.Unhex(spkHex), ns.Base64Decode(k.sig)
     if not (spk and sig and C.VerifyCached(spk, keyMessage(k), sig)) then return false, "has a signature that doesn't check out" end
-    return true
+    if byTech then
+        local ok, why = techAllowed(k, cur)
+        if not ok then return false, why end
+    end
+    return true, nil, byTech
 end
 Org.VerifyKey = verifyKey
 
@@ -191,6 +308,35 @@ Org.AccountIsAdmin = accountIsAdmin
 
 function Org:IsAdmin() return accountIsAdmin(Org:Get()) end
 
+local function techStore()
+    if not ns.db then return {} end
+    ns.db.techSeeds = type(ns.db.techSeeds) == "table" and ns.db.techSeeds or {}
+    return ns.db.techSeeds
+end
+
+-- This account's signing seed as the key's Technical Officer, or nil.
+local function myTechSeed(k)
+    k = k or (ns.db and ns.db.orgKey)
+    local tpk = k and techPk(k)
+    if not tpk then return nil end
+    local h = techStore()[k.org]
+    local seed = type(h) == "string" and C.Unhex(h)
+    if seed and #seed == 32 and pkOf(seed) == tpk then return seed end
+    return nil
+end
+Org.MyTechSeed = myTechSeed
+local function accountIsTech(k) return k ~= nil and not accountIsAdmin(k) and myTechSeed(k) ~= nil end
+Org.AccountIsTech = accountIsTech
+
+-- The Technical Officer (this account), and either of the two who run the org.
+function Org:IsTech() return accountIsTech(Org:Get()) end
+function Org:CanManage() return Org:IsAdmin() or Org:IsTech() end
+-- The seed this account signs the org key with: the admin's, else the officer's.
+function Org.SignerSeed(k)
+    k = k or Org:Get()
+    return mySeed(k) or myTechSeed(k)
+end
+
 -- The admin's characters by name (key field `an`). The game vouches for the
 -- name a message comes from and nothing else, so this list (not a GUID a
 -- message claims) is how every client recognizes the org admin.
@@ -202,11 +348,11 @@ end
 -- exact: only the full name counts. Otherwise a first name alone (as RUIN
 -- before 0.9.7 wrote the admin's names) matches too, until the list has that
 -- character's full name.
-local function nameListed(name, k, exact)
+local function inNames(list, name, exact)
     if type(name) ~= "string" or name == "" then return false end
     local n, first = ns.NormalizeName(name), ns.FirstName(name)
     local bare, full = false, false
-    for _, a in ipairs(Org:AdminNames(k)) do
+    for _, a in ipairs(type(list) == "table" and list or {}) do
         if type(a) == "string" then
             if ns.NormalizeName(a) == n then return true end
             if a:find("[%s%-]") then
@@ -218,7 +364,30 @@ local function nameListed(name, k, exact)
     end
     return bare and not full and not exact
 end
+local function nameListed(name, k, exact) return inNames(Org:AdminNames(k), name, exact) end
 Org.NameListed = nameListed
+
+-- The Technical Officer's characters by name (key field tn), while the key
+-- names an officer the admin appointed.
+function Org:TechNames(k)
+    k = k or Org:Get()
+    return (k and techPk(k) and type(k.tn) == "table") and k.tn or {}
+end
+local function techListed(name, k, exact) return inNames(Org:TechNames(k), name, exact) end
+Org.TechListed = techListed
+
+-- Is this player the Technical Officer? Their client vouches for each of
+-- their characters (like the admin's), so a name taken later counts for nothing.
+function Org:IsTechName(name, k)
+    k = k or Org:Get()
+    if not (k and techListed(name, k)) then return false end
+    local n = ns.NormalizeName(name)
+    if ns.playerNorm and n == ns.playerNorm then return accountIsTech(k) end
+    return Org.TechAttested ~= nil and Org.TechAttested(n, k) or false
+end
+
+-- The admin or the Technical Officer, by name.
+function Org:RunsOrgName(name, k) return Org:IsAdminName(name, k) or Org:IsTechName(name, k) end
 
 -- With a signed key a listed name counts only while the admin vouches for it:
 -- the admin's client signs "this character is mine" for a week at a time
@@ -240,6 +409,14 @@ local function addAdminName(k, name)
     k.an = type(k.an) == "table" and k.an or {}
     table.insert(k.an, 1, name)
     while #k.an > MAX_ADMIN_NAMES do table.remove(k.an) end
+    return true
+end
+
+local function addTechName(k, name)
+    if not (k and name) or techListed(name, k, true) then return false end
+    k.tn = type(k.tn) == "table" and k.tn or {}
+    table.insert(k.tn, 1, name)
+    while #k.tn > MAX_TECH_NAMES do table.remove(k.tn) end
     return true
 end
 
@@ -315,6 +492,13 @@ local function validKey(k)
     if k.spk ~= nil and not (#k.spk == 64 and not k.spk:find("[^0-9a-f]")) then return false end
     if k.dkr ~= nil and (type(k.dkr) ~= "number" or k.dkr < 0 or k.dkr ~= math.floor(k.dkr)) then return false end
     if k.xc ~= nil and (type(k.xc) ~= "table" or #k.xc > 6) then return false end
+    if k.tc ~= nil and type(k.tc) ~= "table" then return false end
+    if k.tn ~= nil then
+        if type(k.tn) ~= "table" or #k.tn > MAX_TECH_NAMES then return false end
+        for _, a in pairs(k.tn) do if type(a) ~= "string" or a == "" or #a > 48 then return false end end
+    end
+    if k.rg ~= nil and (type(k.rg) ~= "table" or #k.rg > MAX_REMOVED) then return false end
+    if k.at ~= nil and type(k.at) ~= "number" then return false end
     return true
 end
 Org.ValidKey = validKey
@@ -398,7 +582,7 @@ function Org:Apply(k, source)
     local signed = false
     local sameOrg = cur and cur.org == k.org
     if sameOrg and type(cur.pk) == "string" and source ~= "create" and source ~= "edit" then
-        local ok, why = verifyKey(k, cur.pk)
+        local ok, why = verifyKey(k, cur.pk, cur)
         if not ok then return false, why end
         signed = true
     elseif type(k.pk) == "string" and source ~= "create" and source ~= "edit" then
@@ -451,7 +635,7 @@ function Org:Apply(k, source)
     if not k.oc and cur and cur.oc and cur.org == k.org and (k.ocr or 0) == (cur.ocr or 0)
         and (not k.och or ochOf(cur.oc) == k.och) then k.oc = cur.oc end
     -- Only officers of their own guild (or the admin) keep the officer channel.
-    if k.oc and not accountIsAdmin(k) then
+    if k.oc and not accountIsAdmin(k) and not accountIsTech(k) then
         local g = ns.guildName and k.guilds[ns.guildName]
         local officerRank = (g and tonumber(g.o)) or 1
         if not (type(ns.guildRank) == "number" and ns.guildRank <= officerRank) then
@@ -459,7 +643,13 @@ function Org:Apply(k, source)
         end
     end
 
+    local claimed = signed and cur and cur.org == k.org and cur.pk ~= k.pk and type(k.xc) == "table"
+        and type(k.xc[#k.xc]) == "table" and k.xc[#k.xc].c and k.xc[#k.xc].t == k.pk
     ns.db.orgKey = k
+    if claimed then
+        local who = type(k.an) == "table" and k.an[1]
+        ns:Print(("%s, the Technical Officer, took over the %s org admin: the admin hadn't been on for 30 days."):format(ns.ShortName(who or "?"), k.org))
+    end
     if source == "import" and type(ns.db.leftOrgs) == "table" then ns.db.leftOrgs[k.org] = nil end
     if source == "import" and type(ns.db.disbanded) == "table" then ns.db.disbanded[k.org] = nil end
     ns:Fire("KEY_CHANGED", source)
@@ -518,6 +708,7 @@ function Org:Create(orgName, phrase)
     k.pk = pkOf(seed)
     k.och = ochOf(k.oc)
     k.mv, k.av = ns.MIN_SUPPORTED, ns.VERSION
+    k.at = ns.Now()
     if Org.NewDataKey then Org.NewDataKey(k) end
     signKey(k, seed)
     ns.db.orgKey = k
@@ -527,13 +718,21 @@ function Org:Create(orgName, phrase)
     return true
 end
 
-local function editableKey()
+-- adminOnly: what the Technical Officer may not do.
+local function editableKey(adminOnly)
     local k = Org:Get()
     if not k then return nil, "No org key loaded." end
-    if not Org:IsAdmin() then return nil, "Only the org admin can change the org key." end
-    -- the character making the edit counts as the admin from now on
-    addAdminName(k, ns.playerName)
-    return k
+    if Org:IsAdmin() then
+        -- the character making the edit counts as the admin from now on
+        addAdminName(k, ns.playerName)
+        return k
+    end
+    if not adminOnly and accountIsTech(k) then
+        addTechName(k, ns.playerName)
+        return k
+    end
+    if adminOnly and accountIsTech(k) then return nil, "Only the org admin can do that." end
+    return nil, "Only the org admin (or the Technical Officer) can change the org key."
 end
 
 -- After an admin edit, announce the new key to every guild's officers on the
@@ -570,14 +769,40 @@ local function deliverOfficerChannel(k, exclude, removedGuild)
         if guildOk and not exclude[n] and n ~= ns.playerNorm and o.online then
             ns.Comms:Send("ORGKEY", officerMessage(k), "PEER", o.name, ns.Comms.PRIORITY.ALERT)
             sent = sent + 1
+            exclude[n] = true
+        end
+    end
+    -- the admin and the Technical Officer, who may not be officers of a guild
+    local runners = {}
+    for _, a in ipairs(type(k.an) == "table" and k.an or {}) do runners[#runners + 1] = a end
+    for _, a in ipairs(Org:TechNames(k)) do runners[#runners + 1] = a end
+    for _, a in ipairs(runners) do
+        local n = ns.NormalizeName(a)
+        if not exclude[n] and n ~= ns.playerNorm and ns.Presence:OrgPeerByName(a) then
+            ns.Comms:Send("ORGKEY", officerMessage(k), "PEER", a, ns.Comms.PRIORITY.ALERT)
+            sent = sent + 1
+            exclude[n] = true
         end
     end
     return sent
 end
 
-local function publishEdit(k, oldOfficerChannel, exclude, removedGuild)
+-- presigned: the key is signed already (a hand-over, a takeover).
+local function publishEdit(k, oldOfficerChannel, exclude, removedGuild, presigned)
     k.och = ochOf(k.oc) or k.och
-    if mySeed(k) then signKey(k) end
+    local seed = not presigned and mySeed(k)
+    if seed then
+        k.at = ns.Now()          -- the admin was active (the Technical Officer's 30 days count from here)
+        pruneRemoved(k)
+        -- an appointment signed by the admin before a hand-over: this admin signs it again
+        if type(k.tc) == "table" and k.tc.f ~= k.pk and techPk(k) then
+            k.tc = { t = k.tc.t, f = k.pk, g = k.tc.g, s = C.Hex(C.Sign(seed, techMessage(k.org, k.tc.t, k.pk))) }
+        end
+        signKey(k, seed)
+    elseif not presigned then
+        local ts = myTechSeed(k)
+        if ts then signKey(k, ts) end
+    end
     if oldOfficerChannel then
         if k.oc and k.oc.n ~= oldOfficerChannel then
             ns.Comms:Send("ORGKEY", { k = memberCopy(k) }, "OFFICERS", oldOfficerChannel, ns.Comms.PRIORITY.ALERT)
@@ -599,6 +824,17 @@ local function newOfficerChannel(k)
 end
 Org.PublishEdit = function(k) publishEdit(k, k.oc and k.oc.n) end
 Org.MemberCopy = function(k) return memberCopy(k) end
+
+-- The admin's signed record that a guild left the org, so a key the
+-- Technical Officer signs later may leave it out (see techAllowed).
+local function noteRemoved(k, name)
+    local seed = mySeed(k)
+    if not (seed and techPk(k)) then return end
+    k.rg = type(k.rg) == "table" and k.rg or {}
+    for i = #k.rg, 1, -1 do if type(k.rg[i]) == "table" and k.rg[i].n == name then table.remove(k.rg, i) end end
+    table.insert(k.rg, { n = name, t = ns.Now(), s = ns.Base64Encode(C.Sign(seed, removedMessage(k.org, name))) })
+    pruneRemoved(k)
+end
 
 function Org:AddGuild(name, rank, tag)
     local k, err = editableKey()
@@ -627,11 +863,14 @@ function Org:EditGuild(oldName, newName, rank, tag)
     if rank and (rank < 0 or rank > 9 or rank ~= math.floor(rank)) then return false, "The officer rank is 0 (guild master) to 9." end
     tag = tag and ns.Trim(tag) or nil
     local entry = { o = rank or g.o, tag = (tag and tag ~= "") and tag:sub(1, 14) or g.tag }
-    local same = newName == oldName and entry.o == g.o and entry.tag == g.tag
-    if same then return true end
+    local unchanged = newName == oldName and entry.o == g.o and entry.tag == g.tag
+    if unchanged then return true end
+    -- a new name drops the old one from the org: only the admin renames
+    if newName ~= oldName and not Org:IsAdmin() then return false, "Only the org admin can rename a guild." end
     local oldOC = k.oc and k.oc.n
     k.guilds[oldName] = nil
     k.guilds[newName] = entry
+    if newName ~= oldName then noteRemoved(k, oldName) end
     k.rev = nextRev(k)
     publishEdit(k, oldOC)
     return true
@@ -646,12 +885,13 @@ function Org:GuildNames()
 end
 
 function Org:RemoveGuild(name)
-    local k, err = editableKey()
+    local k, err = editableKey(true)
     if not k then return false, err end
     name = ns.Trim(name or "")
     if not k.guilds[name] then return false, "That guild is not in the org key." end
     local oldOC = k.oc and k.oc.n
     k.guilds[name] = nil
+    noteRemoved(k, name)
     k.rev = nextRev(k)
     -- A removed guild still knows the old passwords, so rotate them too.
     -- Honest clients of the removed guild ignore the announcement because
@@ -734,7 +974,7 @@ local function markDisbanded(k)
 end
 
 function Org:Disband()
-    local k, err = editableKey()
+    local k, err = editableKey(true)
     if not k then return false, err end
     local note = { org = k.org, admin = k.admin }
     local seed = mySeed(k)
@@ -811,7 +1051,7 @@ local function promptLost()
         end
     end
     lostQueue = {}
-    if #names == 0 or not Org:IsAdmin() then return end
+    if #names == 0 or not Org:CanManage() then return end
     table.sort(label)
     ns.UI:ShowConfirm("Lock out of the officer channel?",
         ("%s %s no longer an officer.\n\nThey still know the officer channel's password. Make a new officer channel and give it to every other officer?")
@@ -834,7 +1074,7 @@ Org.NoteLostOfficer = noteLost
 
 ns:Subscribe("ROSTER_UPDATED", function()
     local k = Org:Get()
-    if not (k and ns.guildName and k.guilds[ns.guildName] and (Org:AmOfficer() or Org:IsAdmin())) then return end
+    if not (k and ns.guildName and k.guilds[ns.guildName] and (Org:AmOfficer() or Org:CanManage())) then return end
     local roster = ns.roster or {}
     local count, now = 0, {}
     for norm, e in pairs(roster) do
@@ -850,7 +1090,7 @@ ns:Subscribe("ROSTER_UPDATED", function()
     if type(before) == "table" then
         for norm, name in pairs(before) do
             if norm ~= "_n" and not now[norm] and norm ~= ns.playerNorm then
-                if Org:IsAdmin() then noteLost(name, ns.guildName)
+                if Org:CanManage() then noteLost(name, ns.guildName)
                 elseif k.oc then
                     ns.Comms:Send("OCLOST", { n = name, g = ns.guildName }, "OFFICERS", nil, ns.Comms.PRIORITY.ALERT)
                 end
@@ -862,7 +1102,7 @@ ns:Subscribe("ROSTER_UPDATED", function()
 end)
 
 ns.Comms:Register("OCLOST", function(d, sender, scope)
-    if scope ~= "OFFICERS" or type(d.n) ~= "string" or not Org:IsAdmin() then return end
+    if scope ~= "OFFICERS" or type(d.n) ~= "string" or not Org:CanManage() then return end
     local k = Org:Get()
     if not (k and type(d.g) == "string" and k.guilds[d.g]) then return end
     noteLost(d.n:sub(1, 48), d.g)
@@ -904,7 +1144,7 @@ end
 
 -- Makes `name` (character GUID `guid`) the org admin. Called when they accept.
 function Org:TransferAdmin(name, guid, newPk)
-    local k, err = editableKey()
+    local k, err = editableKey(true)
     if not k then return false, err end
     if type(guid) ~= "string" or not guid:find("^Player%-") then return false, "That answer didn't name a character." end
     if guid == k.admin then return false, "That character is already the org admin." end
@@ -913,11 +1153,26 @@ function Org:TransferAdmin(name, guid, newPk)
         return false, "they need a newer RUIN to take over a signed org"
     end
     local oldOC = k.oc and k.oc.n
+    local oldAn = ns.DeepCopy(type(k.an) == "table" and k.an or {})
+    -- the outgoing admin becomes the Technical Officer, unless the org has
+    -- one already (other than the new admin)
+    local makeTech = seed ~= nil and (not techPk(k) or (type(k.tc) == "table" and k.tc.g == guid))
+    if makeTech then k.tc, k.tn = nil, nil end
     k.xt = { f = k.admin, t = guid }
     k.admin = guid
     k.an = { name }
+    k.rg = nil                       -- the removal records are this admin's signatures
     k.rev = nextRev(k)
     if seed then
+        k.at = ns.Now()
+        if makeTech then
+            local ts = C.Random(32)
+            techStore()[k.org] = C.Hex(ts)
+            local tpk = pkOf(ts)
+            k.tc = { t = tpk, f = k.pk, g = ns.playerGUID, s = C.Hex(C.Sign(seed, techMessage(k.org, tpk, k.pk))) }
+            k.tn = oldAn
+            while #k.tn > MAX_TECH_NAMES do table.remove(k.tn) end
+        end
         -- the hand-over: signed by this admin, naming the new admin's public key
         local x = { f = k.pk, t = newPk, r = k.rev }
         x.s = C.Hex(C.Sign(seed, xferMessage(k.org, newPk, k.rev)))
@@ -930,9 +1185,9 @@ function Org:TransferAdmin(name, guid, newPk)
     if type(ns.db.adminOf) == "table" then ns.db.adminOf[k.org] = nil end
     -- the new admin first (they may not be on the officer channel yet), then every officer
     ns.Comms:Send("ORGKEY", officerMessage(k), "PEER", name, ns.Comms.PRIORITY.ALERT)
-    publishEdit(k, oldOC)
+    publishEdit(k, oldOC, nil, nil, seed ~= nil)
     adminOffer = nil
-    return true
+    return true, makeTech
 end
 
 ns.Comms:Register("ADMINOFFER", function(d, sender, scope)
@@ -962,8 +1217,213 @@ ns.Comms:Register("ADMINACCEPT", function(d, sender, scope)
     local k = Org:Get()
     if not (k and d.org == k.org and Org:IsAdmin()) then return end
     if not (adminOffer and GetTime() < adminOffer.untilT and adminOffer.name == ns.NormalizeName(sender)) then return end
-    local ok, err = Org:TransferAdmin(sender, d.g, d.pk)
-    ns:Print(ok and (ns.ShortName(sender) .. " is now the org admin. Everyone gets the new key from the officers.") or ("Didn't hand the admin over: " .. tostring(err)))
+    local ok, res = Org:TransferAdmin(sender, d.g, d.pk)
+    if not ok then return ns:Print("Didn't hand the admin over: " .. tostring(res)) end
+    ns:Print(ns.ShortName(sender) .. " is now the org admin. Everyone gets the new key from the officers.")
+    if res then ns:Print("You are the org's Technical Officer now: you can still help run the org (Settings > Org). The new admin can name someone else.") end
+end)
+
+---------------------------------------------------------------------------
+-- The Technical Officer
+--   * The admin names one (Settings > Org > Technical Officer, or
+--     /ruin key tech <name>): they must be online, with RUIN, in one of the
+--     org's guilds, and accept. Their account makes a signing seed of its
+--     own; the admin signs the appointment into the key. Naming someone else
+--     replaces them; the admin can also remove them.
+--   * They can do nearly all the admin can (see editableKey); members check
+--     every key they sign against what only the admin decides.
+--   * If the admin hasn't been active for 30 days (the key's at, which the
+--     admin's client keeps fresh), they can take the admin over.
+---------------------------------------------------------------------------
+local techOffer                      -- { name, untilT } while waiting for an answer
+local techOfferSeen = -999
+
+function Org:OfferTech(name)
+    local k = Org:Get()
+    if not k then return false, "No org key loaded." end
+    if not Org:IsAdmin() then return false, "Only the org admin can name the Technical Officer." end
+    if not mySeed(k) then return false, "The org key isn't signed yet: log in on the admin's character first." end
+    name = ns.Trim(name or "")
+    if name == "" then return false, "Who should be the Technical Officer? Type their character name." end
+    if ns.NormalizeName(name) == ns.NormalizeName(ns.playerName or "") or Org:IsAdminName(name, k) then
+        return false, "The org admin can't also be the Technical Officer."
+    end
+    techOffer = { name = ns.NormalizeName(name), untilT = GetTime() + OFFER_WAIT }
+    ns.Comms:Send("TECHOFFER", { org = k.org, rev = k.rev }, "PEER", name, ns.Comms.PRIORITY.ALERT, { player = true })
+    return true
+end
+
+function Org:PendingTechOffer()
+    if techOffer and GetTime() < techOffer.untilT then return techOffer.name end
+end
+
+-- Makes `name` (character GUID `guid`, public key `pk`) the Technical
+-- Officer. Called when they accept.
+function Org:SetTech(name, guid, pk)
+    local k, err = editableKey(true)
+    if not k then return false, err end
+    local seed = mySeed(k)
+    if not seed then return false, "The org key isn't signed yet." end
+    if not (type(guid) == "string" and guid:find("^Player%-")) then return false, "That answer didn't name a character." end
+    if guid == k.admin then return false, "The org admin can't also be the Technical Officer." end
+    if not hex64(pk) then return false, "they need a newer RUIN to be the Technical Officer" end
+    k.tc = { t = pk, f = k.pk, g = guid, s = C.Hex(C.Sign(seed, techMessage(k.org, pk, k.pk))) }
+    k.tn = { name }
+    k.rev = nextRev(k)
+    -- them first, with the officer channel (they may not be on it yet)
+    ns.Comms:Send("ORGKEY", officerMessage(k), "PEER", name, ns.Comms.PRIORITY.ALERT)
+    publishEdit(k, k.oc and k.oc.n)
+    techOffer = nil
+    return true
+end
+
+function Org:RemoveTech()
+    local k, err = editableKey(true)
+    if not k then return false, err end
+    if not k.tc then return false, "The org has no Technical Officer." end
+    local who = Org:TechNames(k)[1]
+    k.tc, k.tn, k.rg = nil, nil, nil
+    k.rev = nextRev(k)
+    publishEdit(k, k.oc and k.oc.n)
+    return true, who
+end
+
+-- When the admin was last active: the key's at, or (a key from before at)
+-- when this client first saw this admin's key.
+local function adminLastActive(k)
+    if tonumber(k.at) then return tonumber(k.at) end
+    ns.db.adminKeySeen = type(ns.db.adminKeySeen) == "table" and ns.db.adminKeySeen or {}
+    local key = k.org .. "/" .. tostring(k.pk)
+    ns.db.adminKeySeen[key] = tonumber(ns.db.adminKeySeen[key]) or ns.Now()
+    return ns.db.adminKeySeen[key]
+end
+Org.AdminLastActive = function(k) k = k or Org:Get(); return k and adminLastActive(k) end
+
+-- Days since the admin was last active, and whether the Technical Officer
+-- (this account) can take over now.
+function Org:AdminAwayDays()
+    local k = Org:Get()
+    if not (k and type(k.pk) == "string") then return nil end
+    return math.floor((ns.Now() - adminLastActive(k)) / 86400)
+end
+function Org:CanClaimAdmin()
+    local k = Org:Get()
+    return k ~= nil and accountIsTech(k) and ns.Now() - adminLastActive(k) >= TECH_CLAIM_AFTER
+end
+
+function Org:ClaimAdmin()
+    local k = Org:Get()
+    local ts = k and myTechSeed(k)
+    if not ts or Org:IsAdmin() then return false, "Only the Technical Officer can take over the org admin." end
+    local a, w = adminLastActive(k), ns.Now()
+    if w - a < TECH_CLAIM_AFTER then
+        return false, ("The org admin was last active %d days ago. The Technical Officer can take over after 30."):format(math.floor((w - a) / 86400))
+    end
+    if not ns.playerGUID then return false, "Try again in a moment." end
+    local oldOC = k.oc and k.oc.n
+    local tpk = pkOf(ts)
+    k.rev = nextRev(k)
+    local x = { f = k.pk, t = tpk, r = k.rev, c = 1, a = a, w = w, tc = ns.DeepCopy(k.tc) }
+    if k.tc.f ~= k.pk then
+        -- appointed by the admin before: bring that admin's hand-over along
+        for _, h in ipairs(type(k.xc) == "table" and k.xc or {}) do
+            if type(h) == "table" and not h.c and h.f == k.tc.f and h.t == k.pk then x.h = ns.DeepCopy(h) end
+        end
+    end
+    x.s = C.Hex(C.Sign(ts, claimMessage(k.org, tpk, k.rev, a, w)))
+    k.xc = type(k.xc) == "table" and k.xc or {}
+    table.insert(k.xc, x)
+    while #k.xc > 5 do table.remove(k.xc, 1) end
+    k.xt = { f = k.admin, t = ns.playerGUID }
+    k.admin = ns.playerGUID
+    k.an = ns.DeepCopy(type(k.tn) == "table" and k.tn or {})
+    addAdminName(k, ns.playerName)
+    k.tc, k.tn, k.rg = nil, nil, nil
+    k.pk = tpk
+    k.at = w
+    seedStore()[k.org] = C.Hex(ts)
+    techStore()[k.org] = nil
+    if type(ns.db.adminOf) == "table" then ns.db.adminOf[k.org] = nil end
+    signKey(k, ts)
+    publishEdit(k, oldOC, nil, nil, true)
+    return true
+end
+
+-- Tell the Technical Officer, once a day at login, when the admin has been
+-- away long enough to take over (or will be soon).
+ns:Subscribe("LOGIN", function()
+    C_Timer.After(40, function()
+        local k = Org:Get()
+        if not (k and accountIsTech(k)) then return end
+        local days = Org:AdminAwayDays() or 0
+        if days < 23 then return end
+        ns.db.techAwayNote = type(ns.db.techAwayNote) == "table" and ns.db.techAwayNote or {}
+        local today = date("%Y-%m-%d")
+        if ns.db.techAwayNote[k.org] == today then return end
+        ns.db.techAwayNote[k.org] = today
+        if Org:CanClaimAdmin() then
+            ns:Print(("The %s org admin hasn't been on for %d days. As the Technical Officer you can take over the org admin: Settings > Org > Take over admin (or /ruin key claim)."):format(k.org, days))
+        else
+            ns:Print(("The %s org admin hasn't been on for %d days. After 30 you, the Technical Officer, can take over the org admin."):format(k.org, days))
+        end
+    end)
+end)
+
+ns.Comms:Register("TECHOFFER", function(d, sender, scope)
+    if scope ~= "PEER" then return end
+    local k = Org:Get()
+    if not (k and d.org == k.org and Org:IsAdminName(sender, k)) then return end
+    if not Org:MyGuildInOrg() then
+        ns:Print(ns.ShortName(sender) .. " asked you to be the org's Technical Officer, but your guild isn't in the org.")
+        return
+    end
+    if GetTime() - techOfferSeen < 10 then return end
+    techOfferSeen = GetTime()
+    ns.UI:ShowConfirm("Become the RUIN Technical Officer?",
+        ("%s wants you to be the %s org's Technical Officer.\n\nYou would help run the org: add guilds, change the key and the officer channel, set links, block words and the minimum version. Only the admin can hand the admin over, remove guilds or disband the org. If the admin is ever away 30 days, you can take the admin over.\n\nAccept?")
+            :format(ns.ShortName(sender), k.org),
+        function()
+            local seed = C.Random(32)
+            techStore()[k.org] = C.Hex(seed)
+            ns.Comms:Send("TECHACCEPT", { org = k.org, g = ns.playerGUID, pk = pkOf(seed) }, "PEER", sender, ns.Comms.PRIORITY.ALERT)
+            ns:Print("You accepted. The new key arrives in a moment.")
+        end)
+end)
+
+ns.Comms:Register("TECHACCEPT", function(d, sender, scope)
+    if scope ~= "PEER" then return end
+    local k = Org:Get()
+    if not (k and d.org == k.org and Org:IsAdmin()) then return end
+    if not (techOffer and GetTime() < techOffer.untilT and techOffer.name == ns.NormalizeName(sender)) then return end
+    local ok, err = Org:SetTech(sender, d.g, d.pk)
+    if not ok then return ns:Print("Didn't name the Technical Officer: " .. tostring(err)) end
+    ns:Print(ns.ShortName(sender) .. " is now the org's Technical Officer.")
+    -- older RUIN versions don't take the officer's changes: offer to require this one
+    if ns.CompareVersions(Org:MinVersion(), ns.VERSION) < 0 and Org.MinVersionChoices then
+        local offered = false
+        for _, v in ipairs(Org:MinVersionChoices()) do if v == ns.VERSION then offered = true end end
+        if offered then
+            ns.UI:ShowConfirm("Require this RUIN version?",
+                ("Members on RUIN older than %s ignore changes the Technical Officer makes (yours still reach everyone).\n\nMake %s the org's minimum version? Members on older versions are asked to update."):format(ns.VERSION, ns.VERSION),
+                function()
+                    local ok2, err2 = Org:SetMinVersion(ns.VERSION)
+                    ns:Print(ok2 and ("The org now needs RUIN " .. ns.VERSION .. " or newer.") or err2)
+                end)
+        end
+    end
+end)
+
+-- A Technical Officer who was removed or replaced hears it once.
+local wasTech
+ns:Subscribe("KEY_CHANGED", function()
+    local k = Org:Get()
+    local now = k ~= nil and accountIsTech(k)
+    if wasTech and not now and k and not Org:IsAdmin() then
+        ns:Print("You are no longer the org's Technical Officer.")
+    elseif now and wasTech == false then
+        ns:Print("You are the org's Technical Officer: Settings > Org has the org's settings.")
+    end
+    wasTech = now
 end)
 
 ---------------------------------------------------------------------------
@@ -1167,13 +1627,25 @@ ns:Subscribe("LOGIN", function()
     end)
 end)
 
+-- The Technical Officer's characters add themselves the first time they log
+-- in, so every client can tell them by name.
+ns:Subscribe("LOGIN", function()
+    C_Timer.After(22, function()
+        local k = Org:Get()
+        if not (k and ns.playerName and accountIsTech(k)) or techListed(ns.playerName, k, true) then return end
+        addTechName(k, ns.playerName)
+        k.rev = nextRev(k)
+        publishEdit(k, k.oc and k.oc.n)
+    end)
+end)
+
 -- Called by Presence for each OHELLO on the org channel: if an officer of
 -- another guild is behind on the key (they were offline during an edit that
 -- kept the same channels), whisper them the current one.
 local orgCatchUpCooldown = {}
 function Org:OnOrgPeer(peer)
     local k = Org:Get()
-    if not (k and k.oc and Org:AmOfficer()) then return end
+    if not (k and k.oc and (Org:AmOfficer() or Org:CanManage())) then return end
     if peer.o ~= 1 or (peer.kr or 0) >= k.rev or peer.guild == ns.guildName then return end
     local norm = ns.NormalizeName(peer.name)
     if orgCatchUpCooldown[norm] and GetTime() < orgCatchUpCooldown[norm] then return end
@@ -1351,7 +1823,7 @@ end)
 function Org:SendFullKey(target)
     local k = Org:Get()
     if not k then return false, "No org key loaded." end
-    if not (Org:IsAdmin() or (k.oc and Org:AmOfficer())) then
+    if not (Org:CanManage() or (k.oc and Org:AmOfficer())) then
         return false, "Only the org admin or an officer with the officer channel can send the full key."
     end
     target = ns.Trim(target or "")
@@ -1359,10 +1831,10 @@ function Org:SendFullKey(target)
     -- only the admin hands out the officer channel and key phrase this way
     -- (to a new guild's leader); an officer's offer is the member key, and
     -- their guild's officers pass the officer channel on once they're in
-    local send = Org:IsAdmin() and k or memberCopy(k)
+    local send = Org:CanManage() and k or memberCopy(k)
     local m = { k = send }
     -- the admin's offer to a new guild's leader carries the data key too
-    if Org:IsAdmin() and Org.DataKeyHex then
+    if Org:CanManage() and Org.DataKeyHex then
         local hex, r = Org:DataKeyHex()
         if hex then m.dk = { r = r, k = hex } end
     end

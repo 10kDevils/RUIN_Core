@@ -47,7 +47,7 @@ end
 -- Who may moderate, and the BattleTag hash
 ---------------------------------------------------------------------------
 function Watch:IsModerator()
-    return ns.Org:IsAdmin() or (ns.Org:MyGuildInOrg() and ns.Org:AmOfficer())
+    return ns.Org:CanManage() or (ns.Org:MyGuildInOrg() and ns.Org:AmOfficer())
 end
 
 -- Is this sender a moderator? The org admin by name (the key lists the
@@ -210,6 +210,11 @@ local function protectedTarget(name, actor)
     local actorIsAdmin
     if actor then actorIsAdmin = isAdminName(actor) else actorIsAdmin = ns.Org:IsAdmin() end
     if actorIsAdmin then return false end
+    -- the Technical Officer: only the admin sanctions them; they sanction officers
+    if ns.Org:IsTechName(name) then return true end
+    local actorIsTech
+    if actor then actorIsTech = ns.Org:IsTechName(actor) else actorIsTech = ns.Org:IsTech() end
+    if actorIsTech then return false end
     return ns.Presence:IsOfficerName(name)
 end
 Watch.ProtectedTarget = protectedTarget

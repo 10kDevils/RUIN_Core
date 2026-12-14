@@ -195,7 +195,7 @@ function API:GetOrg()
     end
     table.sort(guilds, function(a, b) return a.name < b.name end)
     return { name = k.org, rev = k.rev, guilds = guilds, myGuild = ns.guildName,
-             inOrg = ns.Org:MyGuildInOrg(), isOfficer = ns.Org:AmOfficer(), isAdmin = ns.Org:IsAdmin() }
+             inOrg = ns.Org:MyGuildInOrg(), isOfficer = ns.Org:AmOfficer(), isAdmin = ns.Org:IsAdmin(), isTech = ns.Org:IsTech() }
 end
 
 function API:IsOfficer() return ns.Org:AmOfficer() end
@@ -264,6 +264,8 @@ function API:GetVersionOf(name) return ns.Updates:VersionOf(name) end
 ---------------------------------------------------------------------------
 -- Is this name the org admin (one of the admin's characters)?
 function API:IsAdminName(name) return ns.Watch.IsAdminName(name) end
+-- The org's Technical Officer (helps the admin run the org), by name.
+function API:IsTechName(name) return ns.Org:IsTechName(name) == true end
 -- Is this name a member RUIN knows (seen on the org channel, or a guildmate)?
 function API:IsMember(name) return isMember(name) end
 -- Is this name a moderator (the admin or a verified officer)?

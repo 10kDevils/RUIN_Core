@@ -62,7 +62,7 @@ end
 
 -- Can you change your guild's offices? The guild master, or the org admin.
 function People:CanAppoint()
-    return ns.guildName ~= nil and (ns.guildRank == 0 or ns.Org:IsAdmin())
+    return ns.guildName ~= nil and (ns.guildRank == 0 or ns.Org:CanManage())
 end
 
 local function publishOffices(guild)
@@ -126,7 +126,7 @@ end
 -- roster), the org admin, or a verified officer of that guild, by the name
 -- the game reports, never by a name in the message.
 local function mayPublishOffices(sender, guild)
-    if ns.Org:IsAdminName(sender) then return true end
+    if ns.Org:RunsOrgName(sender) then return true end
     if guild == ns.guildName then
         local e = ns.roster and ns.roster[norm(sender)]
         return e ~= nil and (e.rank == 0 or ns.Org:IsOfficerRank(e.rank))
@@ -200,7 +200,7 @@ local alerted = {}
 function People:CheckAway()
     if not ns.db then return end
     local limit = People:AwayDays()
-    local admin = ns.Org:IsAdmin()
+    local admin = ns.Org:CanManage()
     for _, m in ipairs(ns.OrgRoster:Members()) do
         if m.rank == 0 then
             local days = daysAway(m)

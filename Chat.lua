@@ -297,7 +297,7 @@ function Chat:OrgProblem()
 end
 
 function Chat:CanAnnounce()
-    return ns.Org:IsAdmin() or (ns.Org:MyGuildInOrg() and ns.Org:AmOfficer())
+    return ns.Org:CanManage() or (ns.Org:MyGuildInOrg() and ns.Org:AmOfficer())
 end
 
 local function myClass()
@@ -411,7 +411,7 @@ local function onOrgLine(d, sender, scope, warn)
     if Chat:Hidden(d.a, d.t) then return end
     -- an announcement counts only from an officer or the org admin RUIN can
     -- vouch for; anyone else's shows as a plain org line
-    if warn and not (ns.Presence:IsOfficerName(sender) or ns.Org:IsAdminName(sender)) then warn = false end
+    if warn and not (ns.Presence:IsOfficerName(sender) or ns.Org:RunsOrgName(sender)) then warn = false end
     if warn then
         local n = ns.NormalizeName(sender)
         if GetTime() - (lastWarnIn[n] or -999) < WARN_GAP_IN then warn = false else lastWarnIn[n] = GetTime() end

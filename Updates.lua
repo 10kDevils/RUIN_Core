@@ -20,6 +20,10 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.9", {
+        "New: the Technical Officer, named by the org admin to help run the org (Settings > Org). Handing over the admin makes you the Technical Officer, and if the admin is away 30 days they can take over.",
+        "With RUIN Muster: sign up as Melee or Ranged instead of DPS, and events can ask for each. Make events from your org's Discord, too.",
+    } },
     { "0.9.8", {
         "Fixed: the guild bank is logged again, every tab you may view. Fixed: a stutter opening or closing bags with the RUIN minimap style.",
         "Event times in your clock: 12-hour or 24-hour (Settings > Display > Clock). /ruin lag names the module behind a slow moment.",

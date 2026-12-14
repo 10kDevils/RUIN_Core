@@ -36,7 +36,7 @@ function Presence:SendGuildHello(request)
         g = ns.playerGUID, v = ns.VERSION, p = ns.PROTOCOL,
         kr = ns.Org:Rev(), ko = ns.Org:HasOfficerPart() and 1 or 0,
         b = ns.db.settings.allowBridge and 1 or 0,
-        o = ns.Org:AmOfficer() and 1 or 0,
+        o = (ns.Org:AmOfficer() or ns.Org:CanManage()) and 1 or 0,
         org = k and k.org or "", gs = ns.Guild and ns.Guild:SettingsStamp() or nil,
         dr = select(2, ns.Org:DataKey()) or 0,
         rq = request and 1 or nil,
@@ -50,7 +50,7 @@ function Presence:SendOrgHello(request)
         g = ns.playerGUID, v = ns.VERSION, p = ns.PROTOCOL,
         gu = ns.guildName, c = myClass(), l = UnitLevel("player"), z = ns:Shares("zone") and myZone() or nil,
         al = Presence:AltToken(), bt = ns.OrgSecure and ns.OrgSecure.AccountToken() or nil,
-        kr = ns.Org:Rev(), o = ns.Org:AmOfficer() and 1 or 0,
+        kr = ns.Org:Rev(), o = (ns.Org:AmOfficer() or ns.Org:CanManage()) and 1 or 0,
         rq = request and 1 or nil,
     }, "ORG")
 end
@@ -114,7 +114,7 @@ ns.Comms:Register("OHELLO", function(d, sender, scope)
         local e = ns.roster and ns.roster[ns.NormalizeName(sender)]
         if e and e.guid and e.guid ~= d.g then return end
     end
-    if Presence:IsOfficerName(sender) or ns.Org:IsAdminName(sender) then ns.Org:NoteRev(d.kr) end
+    if Presence:IsOfficerName(sender) or ns.Org:RunsOrgName(sender) then ns.Org:NoteRev(d.kr) end
     local p = orgPeers[d.g] or {}
     p.guid, p.name, p.t = d.g, sender, GetTime()
     p.guild, p.v, p.c, p.l = d.gu, d.v, d.c, tonumber(d.l)
