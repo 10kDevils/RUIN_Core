@@ -565,8 +565,12 @@ local function findDials()
 end
 MM.Dials = function() local n = 0; for _ in pairs(dials) do n = n + 1 end; return n end
 
+-- Looking for the dial walks every frame in the game (a few hundred ms with a
+-- big UI): it's done only while none has been found, at most every 10 s;
+-- once found, the hook below keeps it hidden and no new look is needed.
 local function hideDials(on)
-    if on then findDials() end
+    local t = GetTime and GetTime() or 0
+    if on and next(dials) == nil and t - dialLooked >= 10 then findDials() end
     for x in pairs(dials) do
         dim(x, on)
         -- and if the client shows it again, straight back to unseen
@@ -1018,9 +1022,8 @@ function MM.Tick(now, elapsed)
         if not strayDayNight then dayNightButton() end
         -- the client may put its dial up late: look again now and then
         local t = GetTime and GetTime() or 0
-        local none = MM.Dials() == 0
-        if t - dialLooked > (none and 5 or 30) and (not none or (MM.dialTries or 0) < 12) then
-            if none then MM.dialTries = (MM.dialTries or 0) + 1 end
+        if MM.Dials() == 0 and t - dialLooked > 10 and (MM.dialTries or 0) < 12 then
+            MM.dialTries = (MM.dialTries or 0) + 1
             MM.HideStrayDayNight(true)
         end
     end
@@ -1378,6 +1381,20 @@ function MM.Init(cdb)
     end
     local cl = rawget(_G, "MinimapCluster")
     if type(cl) == "table" and cl.HookScript then
-        cl:HookScript("OnSizeChanged", function() if db.mmStyle ~= "blizzard" and C_Timer then C_Timer.After(0, MM.Apply) end end)
+        -- (the game resizes it as other windows open and close, often several
+        -- times in a row: only a real change of size, once things settle)
+        local lastW, lastH, sizeQueued
+        cl:HookScript("OnSizeChanged", function(self, w, h)
+            if db.mmStyle == "blizzard" or not C_Timer or sizeQueued then return end
+            sizeQueued = true
+            C_Timer.After(0.25, function()
+                sizeQueued = false
+                local nw, nh = cl:GetSize()
+                nw, nh = math.floor((nw or 0) + 0.5), math.floor((nh or 0) + 0.5)
+                if nw == lastW and nh == lastH then return end
+                lastW, lastH = nw, nh
+                MM.Apply()
+            end)
+        end)
     end
 end
