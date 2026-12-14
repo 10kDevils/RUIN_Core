@@ -131,11 +131,26 @@ function ns:RegisterEvent(event, fn)
     return true
 end
 
+-- Every module's game events run here, so the game's addon profiler counts
+-- all of them as RUIN Core. /ruin lag says which handler took the time: each
+-- call is timed (a clock read, nothing more) and the slow ones noted by name.
+ns.handlerOwner = setmetatable({}, { __mode = "k" })   -- handler -> "Exchange", ...
+local profClock = rawget(_G, "debugprofilestop")
+local function timed(label, fn, ...)
+    if not profClock then return pcall(fn, ...) end
+    local t0 = profClock()
+    local ok, err = pcall(fn, ...)
+    local ms = profClock() - t0
+    if ms >= 5 and ns.NoteSlow then ns.NoteSlow(label, ms) end
+    return ok, err
+end
+ns.Timed = timed
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     local list = eventHandlers[event]
     if not list then return end
     for i = 1, #list do
-        local ok, err = pcall(list[i], event, ...)
+        local fn = list[i]
+        local ok, err = timed((ns.handlerOwner[fn] or "Core") .. ": " .. event, fn, event, ...)
         if not ok then report(err) end
     end
 end)
@@ -204,7 +219,8 @@ function ns:Fire(name, ...)
     local list = callbacks[name]
     if not list then return end
     for i = 1, #list do
-        local ok, err = pcall(list[i], ...)
+        local fn = list[i]
+        local ok, err = timed((ns.handlerOwner[fn] or "Core") .. ": " .. name, fn, ...)
         if not ok then report(err) end
     end
 end
@@ -567,6 +583,8 @@ SlashCmdList.RUIN = function(input)
         else
             ns:Print("Tab order: " .. table.concat(ns.UI:TabLabels(), ", ") .. ". Change it under Settings > Options > Tab order, or /ruin tabs reset.")
         end
+    elseif cmd == "lag" then
+        if ns.LagReport then ns.LagReport(rest) end
     elseif cmd == "perf" then
         -- which addons take the longest frames (the game's own addon profiler)
         local P, E = C_AddOnProfiler, Enum and Enum.AddOnProfilerMetric

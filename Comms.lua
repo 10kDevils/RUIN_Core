@@ -614,7 +614,9 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     local list = handlers[kind]
     if not list then return end
     for i = 1, #list do
-        local ok, e = pcall(list[i], data, sender, scope)
+        local ok, e
+        if ns.Timed then ok, e = ns.Timed("message " .. kind, list[i], data, sender, scope)
+        else ok, e = pcall(list[i], data, sender, scope) end
         if not ok then ns.ReportError(e) end
     end
 end

@@ -129,13 +129,16 @@ end
 
 -- Core callbacks (KEY_CHANGED, PEERS_CHANGED, ...)
 function Module:On(eventName, fn)
+    if ns.handlerOwner and type(fn) == "function" then ns.handlerOwner[fn] = self.name end
     ns:Subscribe(eventName, fn)
 end
 
 -- Game events, with errors reported instead of breaking other handlers.
 function Module:RegisterEvent(event, fn)
     local mod = self
-    return ns:RegisterEvent(event, function(_, ...) fn(mod, ...) end)
+    local h = function(_, ...) fn(mod, ...) end
+    if ns.handlerOwner then ns.handlerOwner[h] = mod.name end
+    return ns:RegisterEvent(event, h)
 end
 
 local function enable(m)
@@ -300,7 +303,10 @@ end
 -- Events: "KEY_CHANGED", "PEERS_CHANGED", "ROSTER_UPDATED", "GUILD_CHANGED", "CHANNELS_CHANGED",
 -- "ITEMS_LOADED" (level 9), "GUILD_SETTINGS_CHANGED" and "ORG_ROSTER_UPDATED" (level 10),
 -- "CENSUS_SAMPLED", "OFFICES_CHANGED", "WATCH_CHANGED" and "BANK_CHANGED" (level 11)
-function API:Subscribe(eventName, fn) ns:Subscribe(eventName, fn) end
+function API:Subscribe(eventName, fn)
+    if ns.handlerOwner and type(fn) == "function" and not ns.handlerOwner[fn] then ns.handlerOwner[fn] = "a module" end
+    ns:Subscribe(eventName, fn)
+end
 
 -- Module events (see Module:Publish), e.g. "Muster:SPOT" or "Muster:EVENTS".
 function API:Publish(eventName, ...) ns:Fire(eventName, ...) end

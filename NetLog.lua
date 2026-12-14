@@ -79,3 +79,53 @@ function NL.Report()
         P(("   %s (%s, last %s ago, %s)"):format(e.n, e.s or "?", SecondsToTime and SecondsToTime(time() - e.t) or (time() - e.t) .. "s", e.r))
     end
 end
+
+---------------------------------------------------------------------------
+-- /ruin lag: RUIN's slowest moments
+-- Every game event, RUIN callback and RUIN message handler is timed; the
+-- ones over 5 ms are counted by name (which module, which event), with the
+-- longest and when, since login and kept for a day. The game's profiler
+-- (/ruin perf) counts all of them as RUIN Core, since they run from Core.
+---------------------------------------------------------------------------
+local slow = {}             -- label -> { n, over50, max, at, total }
+local function lagStore()
+    if not ns.db then return slow end
+    local s = ns.db.lagLog
+    if type(s) ~= "table" or (s.day ~= date("%Y-%m-%d")) then s = { day = date("%Y-%m-%d"), list = {} }; ns.db.lagLog = s end
+    return s.list
+end
+
+function ns.NoteSlow(label, ms)
+    local list = lagStore()
+    local e = list[label]
+    if not e then
+        local n = 0
+        for _ in pairs(list) do n = n + 1 end
+        if n >= 200 then return end
+        e = { n = 0, over50 = 0, max = 0, total = 0 }; list[label] = e
+    end
+    e.n, e.total = e.n + 1, e.total + ms
+    if ms >= 50 then e.over50 = e.over50 + 1 end
+    if ms > e.max then e.max, e.at = ms, date("%H:%M:%S") end
+end
+
+function ns.LagReport(rest)
+    if tostring(rest or ""):lower() == "reset" then
+        if ns.db then ns.db.lagLog = nil end
+        ns:Print("RUIN's slow list is cleared. Do what lags, then /ruin lag.")
+        return
+    end
+    local rows = {}
+    for label, e in pairs(lagStore()) do rows[#rows + 1] = { label = label, e = e } end
+    table.sort(rows, function(a, b) return a.e.max > b.e.max end)
+    if #rows == 0 then
+        ns:Print("Nothing of RUIN's has taken over 5 ms today. (/ruin lag reset clears the list.)")
+        return
+    end
+    ns:Print("RUIN's slowest today (longest ms, when, times over 50 ms, times over 5 ms):")
+    for i = 1, math.min(10, #rows) do
+        local r = rows[i]
+        ns:Print(("   %s  %.0f ms at %s  ·  %d  ·  %d"):format(r.label, r.e.max, r.e.at or "?", r.e.over50, r.e.n))
+    end
+    ns:Print("/ruin lag reset clears it: then do what lags and look again.")
+end
