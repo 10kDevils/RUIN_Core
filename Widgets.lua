@@ -1513,17 +1513,61 @@ function W.Dropdown(parent, width, options, getter, setter, prefix)
     return b
 end
 
--- "Wed 10/21 8:00 PM": how RUIN writes an event's time (local time).
-function W.WhenText(at)
+---------------------------------------------------------------------------
+-- The clock: 12-hour ("6:00 PM") or 24-hour ("18:00"), as each player likes.
+-- RUIN Settings > Display > Clock: "Like WoW's clock" (WoW's own 24-hour clock
+-- option, the default), 12-hour or 24-hour.
+---------------------------------------------------------------------------
+function W.Use24h()
+    local pref = ns.db and ns.db.settings and ns.db.settings.clock
+    if pref == "24" then return true elseif pref == "12" then return false end
+    return (GetCVarBool and GetCVarBool("timeMgrUseMilitaryTime")) and true or false
+end
+
+-- "8:00 PM" or "20:00"
+function W.ClockText(at)
     local d = date("*t", at)
+    if W.Use24h() then return ("%02d:%02d"):format(d.hour, d.min) end
     local h = d.hour % 12
     if h == 0 then h = 12 end
-    return ("%s %d/%d %d:%02d %s"):format(date("%a", at), d.month, d.day, h, d.min, d.hour >= 12 and "PM" or "AM")
+    return ("%d:%02d %s"):format(h, d.min, d.hour >= 12 and "PM" or "AM")
+end
+
+-- "Wed 10/21 8:00 PM" (or "Wed 10/21 20:00"): how RUIN writes an event's time (local time).
+function W.WhenText(at)
+    local d = date("*t", at)
+    return ("%s %d/%d %s"):format(date("%a", at), d.month, d.day, W.ClockText(at))
+end
+
+-- A time however someone types it: 18:00, 18.00, 1800, 6pm, 6 PM, 6:30pm,
+-- 6:30 p.m., 630pm, noon, midnight. Returns hour (0-23), minute, and whether
+-- it said AM or PM; or nil and what to type instead. A bare hour (6, 18)
+-- comes back without AM/PM for the caller to place.
+local CLOCK_HELP = "type a time like 18:00, 6pm or 6:30 PM"
+function W.ParseClock(text)
+    local s = tostring(text or ""):lower():gsub("%s+", ""):gsub("%.m%.?$", "m"):gsub("([ap])%.", "%1")
+    if s == "noon" or s == "midday" then return 12, 0, true end
+    if s == "midnight" then return 0, 0, true end
+    s = s:gsub("%.", ":")
+    local h, m, suf = s:match("^(%d%d?):(%d%d)([ap]?)m?$")
+    if not h then h, m, suf = s:match("^(%d%d?)(%d%d)([ap]?)m?$") end      -- 1830, 630pm
+    if not h then h, suf = s:match("^(%d%d?)([ap]?)m?$"); m = "0" end      -- 6, 18, 6pm
+    if not h or (suf == "" and s:find("m$")) then return nil, CLOCK_HELP end
+    h, m = tonumber(h), tonumber(m)
+    if m > 59 then return nil, "the minutes must be 0 to 59" end
+    if suf == "a" or suf == "p" then
+        if h < 1 or h > 12 then return nil, "with AM or PM the hour must be 1 to 12" end
+        return h % 12 + (suf == "p" and 12 or 0), m, true
+    end
+    if h > 23 then return nil, "the hour must be 0 to 23" end
+    return h, m, false
 end
 
 ---------------------------------------------------------------------------
 -- When picker: a day dropdown (today and the next days, as "Wed 10/21"),
--- an hour box, a minute box and AM / PM. Times are your local time.
+-- an hour box, a minute box, and AM / PM when the clock is 12-hour. The hour
+-- box also takes a whole time typed any way (6:30pm, 18:30, 1830). Times are
+-- your local time.
 --   local p = W.WhenPicker(parent)        p:SetTime(t)
 --   p:GetTime() -> epoch seconds, or nil and why
 --   p:GetText() -> "2026-10-21 20:00" (what RUIN's event times are written as)
@@ -1531,8 +1575,8 @@ end
 function W.WhenPicker(parent, days)
     days = days or 14
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(276, 24)
-    local st = { day = 1, hour = 8, min = 0, ampm = "PM" }
+    f:SetSize(286, 24)
+    local st = { day = 1, ampm = "PM" }
     -- noon of the day `offset` days from today (noon keeps clear of daylight-saving edges)
     local function noon(offset)
         local t = date("*t")
@@ -1550,40 +1594,64 @@ function W.WhenPicker(parent, days)
     f.day.tipTitle = "Day"
     f.day:Refresh()
     f.day:SetPoint("LEFT", 0, 0)
-    local function box(w, max, read)
-        local e = W.EditBox(f, w, function(text) read(text) end)
-        if e.SetNumeric then e:SetNumeric(true) end
+
+    -- hour and minute as they'd be read now: from the hour box alone when a
+    -- whole time was typed there, else hour + minute (+ AM/PM on a 12-hour clock)
+    local function read()
+        local htext = tostring(f.hour:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        local whole = htext:find("[:%.%a]") or #htext >= 3
+        local h, m, said = W.ParseClock(htext)
+        if not h then return nil, nil, m end
+        if not whole then
+            m = tonumber(f.min:GetText())
+            if not m or m < 0 or m > 59 then return nil, nil, "the minutes must be 0 to 59" end
+        end
+        if not said and not f.use24 and h >= 1 and h <= 12 then
+            h = h % 12 + (st.ampm == "PM" and 12 or 0)                     -- "8" with the PM menu: 20:00
+        end
+        return h, m
+    end
+
+    -- show hour h (0-23) and minute m in this clock's style
+    local function show(h, m)
+        if f.use24 then
+            f.hour:SetText(tostring(h))
+        else
+            st.ampm = h >= 12 and "PM" or "AM"
+            local h12 = h % 12
+            f.hour:SetText(tostring(h12 == 0 and 12 or h12))
+            f.ampm:Refresh()
+        end
+        f.min:SetText(("%02d"):format(m))
+    end
+
+    local function tidy()
+        local h, m = read()
+        if h then show(h, m) end
+    end
+    local function box(w, max, onDone)
+        local e = W.EditBox(f, w, function() onDone() end)
         if e.SetMaxLetters then e:SetMaxLetters(max) end
         if e.SetJustifyH then e:SetJustifyH("CENTER") end
         return e
     end
-    local function clampHour(text)
-        local h = tonumber(text)
-        if h and h >= 1 and h <= 12 then st.hour = h end
-        f.hour:SetText(tostring(st.hour))
-    end
-    local function clampMin(text)
-        local m = tonumber(text)
-        if m and m >= 0 and m <= 59 then st.min = m end
-        f.min:SetText(("%02d"):format(st.min))
-    end
-    f.hour = box(34, 2, clampHour)
+    f.hour = box(44, 9, tidy)
+    f.hour.tip = "The hour, or a whole time typed any way: 18:00, 6pm, 6:30 PM"
     f.hour:SetPoint("LEFT", f.day, "RIGHT", 6, 0)
     f.colon = W.Label(f, ":")
     f.colon:SetPoint("LEFT", f.hour, "RIGHT", 3, 0)
-    f.min = box(34, 2, clampMin)
+    f.min = box(34, 2, tidy)
+    if f.min.SetNumeric then f.min:SetNumeric(true) end
     f.min:SetPoint("LEFT", f.hour, "RIGHT", 10, 0)
     f.ampm = W.Dropdown(f, 62, { "AM", "PM" }, function() return st.ampm end, function(v) st.ampm = v end)
     f.ampm.tipTitle = "AM or PM"
     f.ampm:SetPoint("LEFT", f.min, "RIGHT", 6, 0)
 
     function f:GetTime()
-        local h, m = tonumber(self.hour:GetText()), tonumber(self.min:GetText())
-        if not h or h < 1 or h > 12 then return nil, "the hour must be 1 to 12" end
-        if not m or m < 0 or m > 59 then return nil, "the minutes must be 0 to 59" end
+        local h, m, err = read()
+        if not h then return nil, err end
         local t = date("*t", noon(st.day))
-        local h24 = h % 12 + (st.ampm == "PM" and 12 or 0)
-        t.hour, t.min, t.sec = h24, m, 0
+        t.hour, t.min, t.sec = h, m, 0
         return time(t)
     end
     function f:GetText()
@@ -1597,15 +1665,21 @@ function W.WhenPicker(parent, days)
         local a = time({ year = d.year, month = d.month, day = d.day, hour = 12 })
         local b = time({ year = today.year, month = today.month, day = today.day, hour = 12 })
         st.day = math.max(0, math.min(days - 1, math.floor((a - b) / 86400 + 0.5)))
-        st.ampm = d.hour >= 12 and "PM" or "AM"
-        st.hour = d.hour % 12
-        if st.hour == 0 then st.hour = 12 end
-        st.min = d.min
-        self.hour:SetText(tostring(st.hour))
-        self.min:SetText(("%02d"):format(st.min))
+        show(d.hour, d.min)
         self.day:Refresh()
-        self.ampm:Refresh()
     end
+    -- follow the Clock setting (it can change while the page is open elsewhere)
+    function f:ApplyClock()
+        local want = W.Use24h()
+        if want == self.use24 then return end
+        local t = self.use24 ~= nil and self:GetTime() or nil
+        self.use24 = want
+        if want then self.ampm:Hide() else self.ampm:Show() end
+        self:SetWidth(want and 218 or 286)
+        if t then self:SetTime(t) end
+    end
+    f:SetScript("OnShow", function(self) self:ApplyClock() end)
+    f:ApplyClock()
     -- default: tomorrow, 8:00 PM
     f:SetTime(noon(1) + 8 * 3600)
     return f

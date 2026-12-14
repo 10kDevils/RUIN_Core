@@ -1168,7 +1168,7 @@ local function buildSettingsPanel(p)
     local disp = Wd.Card(dispPage)
     disp:SetPoint("TOPLEFT", 0, 0)
     disp:SetPoint("RIGHT", dispPage, "RIGHT", 0, 0)
-    disp:SetHeight(204)            -- five rows of checks, then Window style and Org chat color (refreshSettings fits it)
+    disp:SetHeight(230)            -- five rows of checks, then Clock, then Window style and Org chat color (refreshSettings fits it)
     settings.dispCard = disp
     local dh = Wd.Header(disp, "Chat and display")
     dh:SetPoint("TOPLEFT", 10, -8)
@@ -1199,6 +1199,20 @@ local function buildSettingsPanel(p)
     -- reload, so a Reload button shows while the choice isn't on yet
     local wl = Wd.Label(disp, Wd.COLORS.dim .. "Window style|r", "GameFontHighlightSmall")
     wl:SetPoint("BOTTOMLEFT", disp, "BOTTOMLEFT", 12, 14)
+    -- the clock for event times, on its own row above Window style
+    local cl = Wd.Label(disp, Wd.COLORS.dim .. "Clock|r", "GameFontHighlightSmall")
+    cl:SetPoint("BOTTOMLEFT", wl, "TOPLEFT", 0, 16)
+    settings.clock = Wd.Dropdown(disp, 190, { "auto", "12", "24" }, function() return s().clock or "auto" end, function(v)
+        s().clock = (v ~= "auto") and v or nil
+        ns:Fire("SETTINGS_CHANGED")
+    end)
+    settings.clock.format = function(v)
+        if v == "12" then return "12-hour (6:00 PM)" elseif v == "24" then return "24-hour (18:00)" end
+        return "Like WoW's clock (" .. (Wd.Use24h() and "18:00" or "6:00 PM") .. ")"
+    end
+    settings.clock:SetPoint("LEFT", cl, "RIGHT", 10, 0)
+    settings.clock.tipTitle = "How event times show in RUIN. Times can be typed any way: 18:00, 6pm, 6:30 PM."
+    settings.clock:Refresh()
     local function reload() if C_UI and C_UI.Reload then C_UI.Reload() elseif ReloadUI then ReloadUI() end end
     local pending = Wd.Label(disp, "", "GameFontHighlightSmall")
     local rb = Wd.Button(disp, "Reload now", 110, reload)
@@ -1480,7 +1494,7 @@ refreshSettings = function()
     settings.checks[5]:ClearAllPoints()
     settings.checks[5]:SetPoint("TOPLEFT", officer and settings.checks[2] or settings.checks[1], "BOTTOMLEFT", 0, -2)
     -- the card fits its rows (the left column: four, or five for officers) and the window style below them
-    if settings.dispCard then settings.dispCard:SetHeight(officer and 204 or 176) end
+    if settings.dispCard then settings.dispCard:SetHeight(officer and 230 or 202) end
 
     -- tab order chips, in the order the tabs are now
     local movable = UI:MovableTabs()

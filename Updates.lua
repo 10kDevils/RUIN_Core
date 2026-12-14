@@ -20,6 +20,11 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.8", {
+        "Fixed: the guild bank is logged again, every tab you may view. Fixed: a stutter opening or closing bags with the RUIN minimap style.",
+        "Event times in your clock: 12-hour or 24-hour (Settings > Display > Clock). /ruin lag names the module behind a slow moment.",
+        "With RUIN Muster: sign up for events from your org's Discord. With RUIN Exchange: no more stutter from Fill crates when opening or closing bags.",
+    } },
     { "0.9.7", {
         "Fixed: org chat, org warnings, Muster events and everything else on the org channel reach other members again (RUIN now uses your full character name). /ruin net shows your connection.",
         "With RUIN Muster: Copy for Discord puts upcoming events and sign-ups in your org's Discord. Settings > Feedback > About says what leaves the game.",

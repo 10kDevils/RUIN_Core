@@ -2,11 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.8
 
 - **`/ruin lag`: RUIN's slowest moments.** Every module's game events run through RUIN Core, so the game's profiler (`/ruin perf`) counts all of their time as Core. `/ruin lag` names which module and which event or message took the time: the longest, when, and how often over 50 ms, for today. `/ruin lag reset` starts the list over.
 - **Fixed: a stutter when opening or closing bags.** With the RUIN minimap style on, each time the game resized the minimap area (it does when bag windows open and close) RUIN restyled the minimap and walked through every frame in the game looking for the day/night dial, a few hundred milliseconds with a big UI. It now restyles only when the size really changes, once things settle, and looks for the dial only until it's found.
+- **Org rosters carry character IDs.** Every guild's roster that RUIN shares across the org (and the one it saves for the RUIN Scribe) now includes each member's character ID, so anything built on rosters, in game or in the org's Discord, can match members exactly instead of by name. Works alongside older RUIN versions: they ignore the IDs, and their rosters simply arrive without them.
 - **Fixed: the guild bank wasn't logged.** The game sends a bank tab's items only after RUIN asks for that tab, so snapshots came out empty. RUIN now asks for each tab you may view in turn and reads it once its items arrive. Each tab keeps its newest look, so a member who may view fewer tabs no longer wipes the others.
+- **Your guild's roster is saved for the RUIN Scribe.** At logout and on a reload, RUIN saves your own guild's roster (name, level, class, zone, rank, public note, last online: what the org already sees, never officer notes) next to the other guilds' rosters, so the RUIN Scribe can post every guild's roster to your org's Discord.
 
 ## 0.9.7
 

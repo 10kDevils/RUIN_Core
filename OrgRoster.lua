@@ -47,11 +47,20 @@ end
 
 -- One member as a short line: name, level, class, zone, rank, note, state, hours offline.
 -- state: 0 offline, 1 online, 2 away, 3 busy
+-- A character's ID, as the game writes it ("Player-6926-000512FC"), or "".
+local function guidOf(g)
+    return (type(g) == "string" and g:match("^Player%-%d+%-%x+$") and #g <= 32) and g or ""
+end
+
+-- One member per line: name, level, class, zone, rank, public note, state,
+-- hours offline, character ID. The ID (added later) lets everything that
+-- uses rosters match members exactly, org-wide; older RUIN versions read the
+-- first eight fields and ignore it, and lines from them simply have none.
 local function encode(e)
     local state = e.online and (1 + (tonumber(e.status) or 0)) or 0
     local hours = (not e.online and e.lastOnline) and math.floor(e.lastOnline / 3600) or ""
     return table.concat({ clean(e.name, 48), tonumber(e.level) or 0, clean(e.class, 12), clean(e.zone, 40),
-        tonumber(e.rank) or 9, clean(e.note, 31), state, hours }, TAB)
+        tonumber(e.rank) or 9, clean(e.note, 31), state, hours, guidOf(e.guid) }, TAB)
 end
 
 local function decode(line)
@@ -60,9 +69,10 @@ local function decode(line)
     for part in (line .. TAB):gmatch("(.-)" .. TAB) do f[#f + 1] = part end
     if not f[1] or f[1] == "" then return nil end
     local state = tonumber(f[7]) or 0
+    local guid = guidOf(f[9])
     return { name = f[1], level = tonumber(f[2]), class = f[3] ~= "" and f[3] or nil, zone = f[4],
              rank = tonumber(f[5]) or 9, note = f[6], online = state > 0, status = state > 1 and (state - 1) or 0,
-             hours = tonumber(f[8]) }
+             hours = tonumber(f[8]), guid = guid ~= "" and guid or nil }
 end
 OR.Encode, OR.Decode = encode, decode
 
@@ -76,6 +86,22 @@ local function myLines()
     while #lines > MAX_MEMBERS do table.remove(lines) end
     return lines
 end
+
+-- Your own guild's roster isn't kept with the others (the game always has
+-- it), but the RUIN Scribe reads saved data to post the org's rosters to its
+-- Discord. So it's saved when the game saves: at logout and on a reload. The
+-- same lines the org already receives (never officer notes).
+local saver = CreateFrame("Frame")
+saver:RegisterEvent("PLAYER_LOGOUT")
+saver:SetScript("OnEvent", function()
+    if not ns.db then return end
+    local k = ns.Org and ns.Org:Get()
+    if not (k and ns.guildName and ns.roster and next(ns.roster) and ns.Org:MyGuildInOrg()) then
+        ns.db.ownRoster = nil
+        return
+    end
+    ns.db.ownRoster = { org = k.org, guild = ns.guildName, t = GetServerTime and GetServerTime() or time(), lines = myLines() }
+end)
 
 -- The guild's rank names by rank (index 1 = rank 0), from the roster itself
 -- and, for ranks nobody holds, the game's rank list.
