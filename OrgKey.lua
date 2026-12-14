@@ -434,6 +434,21 @@ local function nextRev(k)
     return math.max(k.rev, revSeen) + 1
 end
 Org.NextRev = nextRev
+
+-- Two different signed keys with the same rev (the admin and the Technical
+-- Officer editing at the same moment): every client keeps the same one, so
+-- the org doesn't split. The admin's beats the officer's; between two from
+-- the same signer, the larger signature.
+local function sameRevWins(k, cur)
+    if not (k and cur and k.org == cur.org and k.rev == cur.rev) then return false end
+    if type(k.sig) ~= "string" or type(cur.sig) ~= "string" or k.sig == cur.sig then return false end
+    if type(cur.pk) ~= "string" or k.pk ~= cur.pk then return false end
+    local kAdmin = (k.spk or k.pk) == k.pk
+    local cAdmin = (cur.spk or cur.pk) == cur.pk
+    if kAdmin ~= cAdmin then return kAdmin end
+    return k.sig > cur.sig
+end
+Org.SameRevWins = sameRevWins
 -- The admin character itself (rather than an alt on the same account).
 function Org:IsAdminCharacter() local k = Org:Get(); return k ~= nil and ns.playerGUID ~= nil and k.admin == ns.playerGUID end
 
@@ -619,7 +634,7 @@ function Org:Apply(k, source)
                 -- (or, for a key from before admin names, the first time).
                 if not signed and source ~= "admin" and not newAdmin and type(cur.an) == "table" then k.an = ns.DeepCopy(cur.an) end
             end
-            if k.rev == cur.rev then
+            if k.rev == cur.rev and not (signed and sameRevWins(k, cur)) then
                 if k.oc and not cur.oc and (accountIsAdmin(cur) or Org:AmOfficer()) then
                     cur.oc, cur.ocr, cur.ph = k.oc, k.ocr, k.ph or cur.ph
                     ns:Fire("KEY_CHANGED", source)
@@ -645,7 +660,16 @@ function Org:Apply(k, source)
 
     local claimed = signed and cur and cur.org == k.org and cur.pk ~= k.pk and type(k.xc) == "table"
         and type(k.xc[#k.xc]) == "table" and k.xc[#k.xc].c and k.xc[#k.xc].t == k.pk
+    -- our own edit lost a same-rev tie to someone else's
+    local lostTie = cur and cur.org == k.org and cur.rev == k.rev and cur.sig ~= k.sig
+        and type(cur.sig) == "string" and (function()
+            local mine = Org.SignerSeed(cur)
+            return mine ~= nil and pkOf(mine) == (cur.spk or cur.pk)
+        end)()
     ns.db.orgKey = k
+    if lostTie then
+        ns:Print("Your change to the org key crossed with another made at the same moment, and theirs was kept. Please make your change again.")
+    end
     if claimed then
         local who = type(k.an) == "table" and k.an[1]
         ns:Print(("%s, the Technical Officer, took over the %s org admin: the admin hadn't been on for 30 days."):format(ns.ShortName(who or "?"), k.org))
@@ -1521,8 +1545,9 @@ local function acceptOrgKey(d, sender, source)
     if not validKey(d.k) then return end
     local cur = Org:Get()
     if not cur or cur.org ~= d.k.org or d.k.rev < cur.rev then return end
-    -- the same rev again only to hand an officer the new officer channel
-    if d.k.rev == cur.rev and not (d.k.oc and not cur.oc) then
+    -- the same rev again only to hand an officer the new officer channel (or
+    -- a same-rev edit that wins the tie)
+    if d.k.rev == cur.rev and not (d.k.oc and not cur.oc) and not sameRevWins(d.k, cur) then
         if type(d.dk) == "table" and Org.SetDataKey then Org:SetDataKey(d.dk.r, d.dk.k) end
         return
     end
@@ -1597,7 +1622,7 @@ ns.Comms:Register("MKEY", function(d, sender, scope)
     if ns.OrgSecure and ns.OrgSecure.NoteMemberKey then ns.OrgSecure.NoteMemberKey() end
     local cur = Org:Get()
     if cur and type(cur.pk) == "string" and cur.org == d.k.org then
-        if d.k.rev <= cur.rev then return end
+        if d.k.rev < cur.rev or (d.k.rev == cur.rev and not sameRevWins(d.k, cur)) then return end
         acceptOrgKey(d, sender, "signed")
         return
     end
@@ -1775,7 +1800,7 @@ ns.Comms:Register("KEY", function(d, sender, scope)
         return
     end
     local cur = Org:Get()
-    if cur and cur.org == d.k.org and d.k.rev <= cur.rev then
+    if cur and cur.org == d.k.org and d.k.rev <= cur.rev and not sameRevWins(d.k, cur) then
         guildShareSuppressedUntil = GetTime() + 30   -- someone else already shared
         return
     end
