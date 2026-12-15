@@ -59,7 +59,7 @@ end
 Watch.IsAdminName = isAdminName
 
 local function senderIsModerator(name)
-    if isAdminName(name) then return true end
+    if isAdminName(name) or ns.Org:IsTechName(name) then return true end
     return ns.Presence:IsOfficerName(name)
 end
 Watch.SenderIsModerator = senderIsModerator
