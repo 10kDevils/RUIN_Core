@@ -1925,15 +1925,15 @@ end
 ---------------------------------------------------------------------------
 local ROLE_TEX = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
 local ROLE_COORDS = { T = "0:19:22:41", H = "20:39:1:20", D = "20:39:22:41" }
--- Melee and Ranged (Muster's split of DPS) have no role-sheet icon: a sword
--- and a bow, with the icon border trimmed.
-local ROLE_SPELL_ICON = { M = "Interface\\Icons\\INV_Sword_04", R = "Interface\\Icons\\INV_Weapon_Bow_02" }
+-- Melee and Ranged (Muster's split of DPS): Melee is the game's DPS icon;
+-- Ranged, which the role sheet lacks, is RUIN's own in the same style (a bow
+-- and arrow on the red disc).
+local RANGED_TEX = "Interface\\AddOns\\RUIN_Core\\Media\\RoleRanged"
 
 function W.RoleIcon(role, size)
     size = size or 14
-    local k = (role == "MELEE" or role == "M") and "M" or ((role == "RANGED" or role == "R") and "R" or nil)
-    if k then return ("|T%s:%d:%d:0:0:64:64:5:59:5:59|t"):format(ROLE_SPELL_ICON[k], size, size) end
-    k = (role == "TANK" or role == "T") and "T" or ((role == "HEALER" or role == "H") and "H" or "D")
+    if role == "RANGED" or role == "R" then return ("|T%s:%d:%d:0:0:64:64:3:61:3:61|t"):format(RANGED_TEX, size, size) end
+    local k = (role == "TANK" or role == "T") and "T" or ((role == "HEALER" or role == "H") and "H" or "D")
     return ("|T%s:%d:%d:0:0:64:64:%s|t"):format(ROLE_TEX, size, size, ROLE_COORDS[k])
 end
 
