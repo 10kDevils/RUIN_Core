@@ -2,7 +2,7 @@
 -- On your first login of the week (from Monday), a short letter about the
 -- org's last week: levels gained and new level 60s, who joined, gold put in
 -- the bank (RUIN Exchange's treasury), the top Slayers and the Most Wanted
--- (RUIN Muster), and the bosses RUIN brought down (RUIN Codex). Each part
+-- (RUIN Warfront, or Muster before it), and the bosses RUIN brought down (RUIN Codex). Each part
 -- shows when its addon is installed. /ruin recap shows the week so far.
 local ADDON, ns = ...
 local Wd = ns.Widgets
@@ -83,9 +83,9 @@ function Recap.Build()
         local ok, t = pcall(ex.Treasury.Totals)
         if ok and t then r.bankIn, r.bankOut, r.givers = t.weekIn, t.weekOut, t.givers end
     end
-    -- Muster: the top Slayers and the Most Wanted
-    local mu = module("Muster")
-    local wl = mu and mu.WantedList
+    -- Warfront (before it, Muster): the top Slayers and the Most Wanted
+    local wf, mu = module("Warfront"), module("Muster")
+    local wl = (wf and wf.WantedList) or (mu and mu.WantedList)
     if wl then
         local ok, sl = pcall(wl.Slayers)
         if ok then r.slayers = sl end

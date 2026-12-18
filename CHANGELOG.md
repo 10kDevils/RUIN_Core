@@ -9,6 +9,7 @@ Versioning: the third number counts the meaningful changes made since the second
 - **Handing over the admin keeps you on.** Whoever hands the admin over becomes the Technical Officer, unless the org has one already. The new admin can replace or remove them.
 - The Technical Officer moderates org-wide like the admin (sanctions, and deleting any Muster event).
 - **Fixed: the org key could split.** When the admin and the Technical Officer changed the org key at the same moment, both changes got the same number, and some members kept one while others kept the other until the next change. Every member now keeps the same one (the admin's), and whoever's change lost is told to make it again.
+- **RUIN Warfront is back** in the RUIN window, as the home for world PvP; Muster's page is now events, rallies, loot and world sightings. The weekly recap's Top Slayers and Most Wanted come from Warfront (or Muster, for members who haven't updated).
 - **If the admin disappears.** When the org admin hasn't been on for 30 days, the Technical Officer can take the admin over (Settings > Org > Take over admin, or `/ruin key claim`), and every member is told. The admin's RUIN keeps the org key saying they're active, so this can't happen while they play.
 
 ## 0.9.8
