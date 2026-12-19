@@ -1544,7 +1544,20 @@ end
 local function acceptOrgKey(d, sender, source)
     if not validKey(d.k) then return end
     local cur = Org:Get()
-    if not cur or cur.org ~= d.k.org or d.k.rev < cur.rev then return end
+    if not cur or cur.org ~= d.k.org then return end
+    -- An older key carrying the officer channel that the current key still
+    -- names (its hash, och): it arrived after a newer edit (a member copy,
+    -- without the channel). Take the channel from it, or this officer is
+    -- left off the officer channel until someone changes it again.
+    if d.k.rev < cur.rev then
+        if d.k.oc and not cur.oc and cur.och and ochOf(d.k.oc) == cur.och
+            and (Org:AmOfficer() or accountIsAdmin(cur) or accountIsTech(cur)) then
+            cur.oc, cur.ocr = ns.DeepCopy(d.k.oc), cur.ocr or d.k.ocr
+            ns:Print("Received the officer channel from " .. ns.ShortName(sender) .. ".")
+            ns:Fire("KEY_CHANGED", "officer-part")
+        end
+        return
+    end
     -- the same rev again only to hand an officer the new officer channel (or
     -- a same-rev edit that wins the tie)
     if d.k.rev == cur.rev and not (d.k.oc and not cur.oc) and not sameRevWins(d.k, cur) then

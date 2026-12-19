@@ -193,8 +193,10 @@ function Comms:Send(kind, data, scope, target, priority, opts)
     end
     local list = frames(kind, payload, scope, target)
     if not list then return false end
+    -- the parts of one message share grp: once one has gone out, the rest go too
+    local grp = #list > 1 and {} or nil
     for _, text in ipairs(list) do
-        queue[#queue + 1] = { text = text, scope = scope, target = target, t = now, player = player }
+        queue[#queue + 1] = { text = text, scope = scope, target = target, t = now, player = player, grp = grp }
     end
     wakeFlush()
     return true
@@ -205,8 +207,9 @@ local function expand(queue, i)
     local job = table.remove(queue, i)
     local list = frames(job.kind, job.payload, job.scope, job.target)
     if not list then return end
+    local grp = #list > 1 and {} or nil
     for n = #list, 1, -1 do
-        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player })
+        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player, grp = grp })
     end
 end
 Comms.PendingJobs = function()
@@ -327,7 +330,9 @@ local function flush()
             end
             if not item then
                 break
-            elseif now - item.t > QUEUE_MAX_AGE then
+            elseif now - item.t > QUEUE_MAX_AGE and not (item.grp and item.grp.started and now - item.t <= QUEUE_MAX_AGE * 3) then
+                -- too old: dropped (but a message whose first parts went out
+                -- is finished, or the receiver gets nothing of it)
                 table.remove(queue, i)
             else
                 local chatType, target, reason = resolve(item)
@@ -358,6 +363,7 @@ local function flush()
                     if isFailure(result) then
                         ns:Debug(("send failed (%s) on %s"):format(tostring(result), chatType))
                     end
+                    if item.grp then item.grp.started = true end
                     table.remove(queue, i)
                     tokens = tokens - 1
                 end
