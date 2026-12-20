@@ -13,7 +13,8 @@ local BODY_FONT = "Fonts\\FRIZQT__.TTF"
 
 -- Pages are named after their module (Codex, Pathfinder, ...), with the app's
 -- name above the title. tab/order: the label and place of the page's tab
--- along the top of the window (Options always last).
+-- (Settings always last). Default order: Guild, Finder, Warfront, Muster,
+-- Exchange, Pathfinder, Planner, Codex.
 local APP = "RUIN Gaming Companion App"
 ns.APP_NAME = APP
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
@@ -22,10 +23,10 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 -- art:   the header's line drawing; motif names the motion drawn over it
 ns.THEMES = {
     Codex      = { color = { 0.54, 0.32, 0.84 }, icon = MEDIA .. "BadgeCodex", glyph = MEDIA .. "IconCodex", art = MEDIA .. "ArtCodex",
-                   motif = "tome", order = 50, tab = "Codex",
+                   motif = "tome", order = 80, tab = "Codex",
                    title = "Codex", kicker = APP, tagline = "Class macros, macro commands, and a dungeon and raid journal with boss loot" },
     Pathfinder = { color = { 0.31, 0.60, 0.23 }, icon = MEDIA .. "BadgePathfinder", glyph = MEDIA .. "IconPathfinder", art = MEDIA .. "ArtPathfinder",
-                   motif = "trail", order = 40, tab = "Pathfinder",
+                   motif = "trail", order = 60, tab = "Pathfinder",
                    title = "Pathfinder", kicker = APP, tagline = "Leveling routes and your quests, with the rest of RUIN" },
     Guild      = { color = { 0.90, 0.72, 0.38 }, icon = MEDIA .. "BadgeGuild", tabIcon = ns.Brand.ICON, art = MEDIA .. "ArtGuild",
                    motif = "banners", order = 10, tab = "Guild",
@@ -34,18 +35,18 @@ ns.THEMES = {
                    motif = "board", order = 20, tab = "Finder",
                    title = "Finder", kicker = APP, tagline = "Find people in RUIN to group with, right now" },
     Muster     = { color = { 0.85, 0.38, 0.17 }, icon = MEDIA .. "BadgeMuster", glyph = MEDIA .. "IconMuster", art = MEDIA .. "ArtMuster",
-                   motif = "torches", order = 30, tab = "Muster",
+                   motif = "torches", order = 40, tab = "Muster",
                    title = "Muster", kicker = APP, tagline = "Events, rallies, loot and world sightings" },
     Warfront   = { color = { 0.77, 0.12, 0.23 }, icon = MEDIA .. "BadgeWarfront", glyph = MEDIA .. "IconWarfront", art = MEDIA .. "ArtWarfront",
-                   motif = "war", order = 70, tab = "Warfront",
+                   motif = "war", order = 30, tab = "Warfront",
                    title = "Warfront", kicker = APP, tagline = "Radar, Kill on Sight, bounties and your PvP record" },
     Intel      = { color = { 0.22, 0.71, 0.91 }, icon = "Interface\\Icons\\INV_Misc_Spyglass_03",  motif = "radar",   order = 75, tab = "Intel",
                    title = "Intel (retired)", kicker = APP, tagline = "Retired: sightings and timers moved to RUIN Muster" },
     Planner    = { color = { 0.36, 0.62, 0.78 }, icon = MEDIA .. "BadgePlanner", glyph = MEDIA .. "IconPlanner", art = MEDIA .. "ArtPathfinder",
-                   motif = "trail", order = 45, tab = "Planner",
+                   motif = "trail", order = 70, tab = "Planner",
                    title = "Planner", kicker = APP, tagline = "Ruinous Forever Planner: your next steps, gear and goals, shared with RUIN" },
     Exchange   = { color = { 0.84, 0.60, 0.16 }, icon = MEDIA .. "BadgeExchange", glyph = MEDIA .. "IconExchange", art = MEDIA .. "ArtExchange",
-                   motif = "ledger", order = 60, tab = "Exchange",
+                   motif = "ledger", order = 50, tab = "Exchange",
                    title = "Exchange", kicker = APP, tagline = "Auction prices, crafters and craft requests across RUIN" },
     Settings   = { color = { 0.33, 0.72, 0.85 }, icon = MEDIA .. "BadgeSettings", glyph = MEDIA .. "IconSettings", art = MEDIA .. "ArtSettings",
                    motif = "gears", order = 99, tab = "Settings",
