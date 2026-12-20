@@ -1223,7 +1223,8 @@ function W.SubTabs(parent, names, onSelect)
             nb:SetText(name)
             nb.text = W.TemplateText(nb)
             sizeTab(nb)
-            if prev then nb:SetPoint("LEFT", prev, "RIGHT", 2, 0) else nb:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 4, -4) end
+            -- (the template's art starts a few pixels in: the first tab lines up with the page's text)
+            if prev then nb:SetPoint("LEFT", prev, "RIGHT", 2, 0) else nb:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", -4, -4) end
             nb:SetScript("OnClick", function() obj:Select(i) end)
             obj.buttons[i] = nb
             local page = CreateFrame("Frame", nil, parent)

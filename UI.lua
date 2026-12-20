@@ -1732,7 +1732,8 @@ local function nativeChrome(t)
     if not (main and main.native and t) then return end
     local theme = themeForTab(t)
     local label = tabLabel(t)
-    main.SetNativeTitle(label == "Guild" and "RUIN Gaming Companion App" or ("RUIN " .. label))
+    -- the band names the page, so the title bar names the app
+    main.SetNativeTitle("RUIN Gaming Companion App")
     main.SetNativePortrait(theme.icon or "Interface\\AddOns\\RUIN_Core\\Media\\EmblemIcon")
     -- the band under the title bar: the page's name and what it's for, its
     -- drawing glowing in its color on the right
@@ -1743,7 +1744,7 @@ local function nativeChrome(t)
         local ic = Wd.SchemeFor(theme).icon or theme.color or { 1, 0.82, 0 }
         if theme.art then
             band.art:SetTexture(theme.art)
-            band.art:SetVertexColor(ic[1], ic[2], ic[3], 0.75)
+            band.art:SetVertexColor(ic[1], ic[2], ic[3], 0.95)
             band.art:Show()
         else
             band.art:Hide()
@@ -1751,9 +1752,11 @@ local function nativeChrome(t)
         local c = theme.color or ic
         band.wash:SetColorTexture(1, 1, 1, 1)
         if not (CreateColor and band.wash.SetGradient and pcall(band.wash.SetGradient, band.wash, "HORIZONTAL",
-            CreateColor(c[1], c[2], c[3], 0.0), CreateColor(c[1], c[2], c[3], 0.22))) then
-            band.wash:SetColorTexture(c[1], c[2], c[3], 0.08)
+            CreateColor(c[1] * 0.5, c[2] * 0.5, c[3] * 0.5, 0.10), CreateColor(c[1], c[2], c[3], 0.30))) then
+            band.wash:SetColorTexture(c[1], c[2], c[3], 0.12)
         end
+        band.accent:SetColorTexture(c[1], c[2], c[3], 1)
+        band.rule:SetColorTexture(c[1], c[2], c[3], 0.35)
     end
 end
 
@@ -2137,25 +2140,34 @@ local function createNativeMain()
     -- the band between the title bar and the page: the page's name, its
     -- tagline and its drawing (filled in by nativeChrome)
     local band = CreateFrame("Frame", nil, main)
-    band:SetPoint("TOPLEFT", main, "TOPLEFT", 80, -25)   -- clear of the portrait's ring
-    band:SetPoint("BOTTOMRIGHT", main, "TOPRIGHT", -8, -60)
+    band:SetPoint("TOPLEFT", main, "TOPLEFT", 78, -24)   -- clear of the portrait's ring
+    band:SetPoint("BOTTOMRIGHT", main, "TOPRIGHT", -10, -61)
+    -- the module's color, rising toward the drawing on the right
     band.wash = band:CreateTexture(nil, "BACKGROUND", nil, 1)
     band.wash:SetAllPoints()
     band.wash:SetColorTexture(1, 1, 1, 0)
+    -- a short rule in the module's color under the name, a faint one the rest of the way
+    band.rule = band:CreateTexture(nil, "ARTWORK")
+    band.rule:SetHeight(1)
+    band.rule:SetPoint("BOTTOMLEFT", band, "BOTTOMLEFT", 0, 0)
+    band.rule:SetPoint("BOTTOMRIGHT", band, "BOTTOMRIGHT", 0, 0)
+    band.accent = band:CreateTexture(nil, "OVERLAY")
+    band.accent:SetSize(150, 2)
+    band.accent:SetPoint("BOTTOMLEFT", band, "BOTTOMLEFT", 0, 0)
     band.art = band:CreateTexture(nil, "ARTWORK")
-    band.art:SetSize(144, 36)
-    band.art:SetPoint("RIGHT", band, "RIGHT", -4, 0)
+    band.art:SetSize(148, 37)
+    band.art:SetPoint("RIGHT", band, "RIGHT", -14, 0)
     band.art:Hide()
     band.title = band:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-    band.title:SetPoint("TOPLEFT", band, "TOPLEFT", 8, -2)
+    band.title:SetPoint("TOPLEFT", band, "TOPLEFT", 6, -4)
     band.title:SetTextColor(1, 0.82, 0)
     if band.title.SetShadowOffset then band.title:SetShadowOffset(1, -1) end
     band.tag = band:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    band.tag:SetPoint("TOPLEFT", band.title, "BOTTOMLEFT", 1, -3)
-    band.tag:SetPoint("RIGHT", band.art, "LEFT", -10, 0)
+    band.tag:SetPoint("TOPLEFT", band.title, "BOTTOMLEFT", 1, -4)
+    band.tag:SetPoint("RIGHT", band.art, "LEFT", -12, 0)
     band.tag:SetJustifyH("LEFT")
     if band.tag.SetWordWrap then band.tag:SetWordWrap(false) end
-    band.tag:SetTextColor(0.86, 0.80, 0.66)
+    band.tag:SetTextColor(0.92, 0.88, 0.78)
     main.band = band
 
     -- the module tiles stand out from the window's left side, under the portrait
