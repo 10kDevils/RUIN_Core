@@ -1383,7 +1383,7 @@ local function buildSettingsPanel(p)
     ohint:SetPoint("LEFT", oh, "RIGHT", 10, 0)
     settings.orderReset = Wd.Button(order, "Reset", 64, function() settings.orderPick = nil; UI:ResetTabOrder() end)
     settings.orderReset:SetPoint("TOPRIGHT", -8, -6)
-    local across = main and main.native        -- the Blizzard window's tiles run across; RUIN's tabs run down
+    local across = false        -- the tabs run down the window's side, in either style
     settings.orderRight = Wd.Button(order, across and "Move right" or "Move down", 92, function()
         if settings.orderPick then UI:MoveTab(settings.orderPick, 1) end
     end)
@@ -1600,6 +1600,8 @@ local TITLE_H, TAB_H, TAB_GAP = 50, 26, 4
 -- RUIN's own window: the modules are tabs down its left side, standing out
 -- from the window's edge; the open one is longer and joins the window
 local SIDE_W, SIDE_H, SIDE_GAP, SIDE_IN = 136, 34, 4, 10
+-- the Blizzard window's module tiles, down its left side under the portrait
+local NSIDE_W, NSIDE_H, NSIDE_GAP, NSIDE_IN, NSIDE_TOP = 150, 40, 4, 10, 70
 
 local function themeForTab(t)
     if t.module then return ns.ThemeFor(t.module.name, t.module) end
@@ -1666,6 +1668,12 @@ local function paintTab(t)
         if b.art then b.art:SetAlpha(on and 0.55 or (b.hover and 0.42 or 0.28)) end
         b.glow:SetShown(on)
         b.icon:SetAlpha(lit and 1 or 0.8)
+        if b.sideY then
+            -- the open tile reaches into the window's edge; the rest stand back
+            b:ClearAllPoints()
+            b:SetPoint("TOPRIGHT", tabStrip, "TOPRIGHT", on and 0 or -4, b.sideY)
+            b:SetWidth(on and NSIDE_W or (b.hover and NSIDE_W - NSIDE_IN + 4 or NSIDE_W - NSIDE_IN))
+        end
         if on then b.text:SetTextColor(1, 1, 1) else b.text:SetTextColor(1, 0.82, 0) end
         return
     end
@@ -1830,31 +1838,19 @@ local function makeTile(t, i)
     return b
 end
 
--- the tiles share the row evenly (a second row past eight); a long name
--- drops to the smaller font when its tile is narrow
+-- the tiles stand down the window's left side, top to bottom in tab order;
+-- a long name drops to the smaller font
 local function layoutTiles(sorted)
-    local n = #sorted
-    local rows = math.max(1, math.ceil(n / TILE_PER_ROW))
-    local per = math.ceil(n / rows)
-    local width = (tabStrip:GetWidth() or 0)
-    if width < 100 then width = WINDOW_W - 76 end
-    local w = math.floor((width - (per - 1) * TILE_GAP) / per)
     for k, e in ipairs(sorted) do
         local b = e.t.button
-        local r, col = math.floor((k - 1) / per), (k - 1) % per
-        b:SetWidth(w)
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", tabStrip, "TOPLEFT", col * (w + TILE_GAP), -r * (TILE_H + TILE_GAP))
+        b:SetHeight(NSIDE_H)
+        b.sideY = -(k - 1) * (NSIDE_H + NSIDE_GAP)
         b.text:SetFontObject(GameFontNormal)
         local sw = b.text.GetUnboundedStringWidth and b.text:GetUnboundedStringWidth() or b.text:GetStringWidth() or 0
-        if sw > w - 42 then b.text:SetFontObject(GameFontNormalSmall) end
+        if sw > NSIDE_W - NSIDE_IN - 46 then b.text:SetFontObject(GameFontNormalSmall) end
         paintTab(e.t)
     end
-    local h = rows * (TILE_H + TILE_GAP) - TILE_GAP
-    tabStrip:SetHeight(h)
-    content:ClearAllPoints()
-    content:SetPoint("TOPLEFT", main, "TOPLEFT", 10, -(28 + h + 6))
-    content:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", -10, 10)
+    tabStrip:SetHeight(math.max(NSIDE_H, #sorted * (NSIDE_H + NSIDE_GAP) - NSIDE_GAP))
 end
 
 function UI:LayoutTabs()
@@ -2117,13 +2113,17 @@ local function createNativeMain()
     main.stateDot:SetRotation(math.pi / 4)
     main.stateDot:SetPoint("RIGHT", main.state, "LEFT", -7, 0)
 
-    -- the module tiles fill the band under the title bar, right of the portrait
+    -- the module tiles stand out from the window's left side, under the portrait
+    main.sideW = NSIDE_W
     tabStrip = CreateFrame("Frame", nil, main)
-    tabStrip:SetPoint("TOPLEFT", main, "TOPLEFT", 68, -28)
-    tabStrip:SetPoint("RIGHT", main, "RIGHT", -8, 0)
-    tabStrip:SetHeight(TILE_H)
+    tabStrip:SetPoint("TOPRIGHT", main, "TOPLEFT", 4, -NSIDE_TOP)
+    tabStrip:SetWidth(NSIDE_W)
+    tabStrip:SetHeight(NSIDE_H)
+    -- under the window's frame, so the open tile looks tucked into its edge
+    tabStrip:SetFrameLevel(math.max(0, (main:GetFrameLevel() or 1) - 1))
+    if main.SetClampRectInsets then main:SetClampRectInsets(-NSIDE_W, 0, 0, 0) end
     content = CreateFrame("Frame", nil, main)
-    content:SetPoint("TOPLEFT", main, "TOPLEFT", 10, -(28 + TILE_H + 6))
+    content:SetPoint("TOPLEFT", main, "TOPLEFT", 10, -62)
     content:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", -10, 10)
     local inset = Wd.FromTemplate("Frame", main, "InsetFrameTemplate")
     if inset then
@@ -2266,7 +2266,7 @@ function UI:ApplyScale()
     local scale = (ns.db and ns.db.settings.couchMode) and COUCH_SCALE or BASE_SCALE
     if main and UIParent and UIParent.GetHeight then
         local sh, sw = UIParent:GetHeight() or 0, UIParent:GetWidth() or 0
-        local h, w = main:GetHeight() or 0, (main:GetWidth() or 0) + (main.side and SIDE_W or 0)
+        local h, w = main:GetHeight() or 0, (main:GetWidth() or 0) + (main.side and SIDE_W or main.sideW or 0)
         if h > 0 and w > 0 and sh > 0 and sw > 0 then
             scale = math.min(scale, (sh * 0.94) / h, (sw * 0.96) / w)
         end
