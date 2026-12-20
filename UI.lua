@@ -1734,6 +1734,27 @@ local function nativeChrome(t)
     local label = tabLabel(t)
     main.SetNativeTitle(label == "Guild" and "RUIN Gaming Companion App" or ("RUIN " .. label))
     main.SetNativePortrait(theme.icon or "Interface\\AddOns\\RUIN_Core\\Media\\EmblemIcon")
+    -- the band under the title bar: the page's name and what it's for, its
+    -- drawing glowing in its color on the right
+    local band = main.band
+    if band then
+        band.title:SetText(theme.title or label)
+        band.tag:SetText(theme.tagline or "")
+        local ic = Wd.SchemeFor(theme).icon or theme.color or { 1, 0.82, 0 }
+        if theme.art then
+            band.art:SetTexture(theme.art)
+            band.art:SetVertexColor(ic[1], ic[2], ic[3], 0.75)
+            band.art:Show()
+        else
+            band.art:Hide()
+        end
+        local c = theme.color or ic
+        band.wash:SetColorTexture(1, 1, 1, 1)
+        if not (CreateColor and band.wash.SetGradient and pcall(band.wash.SetGradient, band.wash, "HORIZONTAL",
+            CreateColor(c[1], c[2], c[3], 0.0), CreateColor(c[1], c[2], c[3], 0.22))) then
+            band.wash:SetColorTexture(c[1], c[2], c[3], 0.08)
+        end
+    end
 end
 
 function UI:SelectTab(index)
@@ -2112,6 +2133,30 @@ local function createNativeMain()
     main.stateDot:SetSize(7, 7)
     main.stateDot:SetRotation(math.pi / 4)
     main.stateDot:SetPoint("RIGHT", main.state, "LEFT", -7, 0)
+
+    -- the band between the title bar and the page: the page's name, its
+    -- tagline and its drawing (filled in by nativeChrome)
+    local band = CreateFrame("Frame", nil, main)
+    band:SetPoint("TOPLEFT", main, "TOPLEFT", 80, -25)   -- clear of the portrait's ring
+    band:SetPoint("BOTTOMRIGHT", main, "TOPRIGHT", -8, -60)
+    band.wash = band:CreateTexture(nil, "BACKGROUND", nil, 1)
+    band.wash:SetAllPoints()
+    band.wash:SetColorTexture(1, 1, 1, 0)
+    band.art = band:CreateTexture(nil, "ARTWORK")
+    band.art:SetSize(144, 36)
+    band.art:SetPoint("RIGHT", band, "RIGHT", -4, 0)
+    band.art:Hide()
+    band.title = band:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    band.title:SetPoint("TOPLEFT", band, "TOPLEFT", 8, -2)
+    band.title:SetTextColor(1, 0.82, 0)
+    if band.title.SetShadowOffset then band.title:SetShadowOffset(1, -1) end
+    band.tag = band:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    band.tag:SetPoint("TOPLEFT", band.title, "BOTTOMLEFT", 1, -3)
+    band.tag:SetPoint("RIGHT", band.art, "LEFT", -10, 0)
+    band.tag:SetJustifyH("LEFT")
+    if band.tag.SetWordWrap then band.tag:SetWordWrap(false) end
+    band.tag:SetTextColor(0.86, 0.80, 0.66)
+    main.band = band
 
     -- the module tiles stand out from the window's left side, under the portrait
     main.sideW = NSIDE_W
