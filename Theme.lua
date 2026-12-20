@@ -36,7 +36,8 @@ ns.THEMES = {
     Muster     = { color = { 0.85, 0.38, 0.17 }, icon = MEDIA .. "BadgeMuster", glyph = MEDIA .. "IconMuster", art = MEDIA .. "ArtMuster",
                    motif = "torches", order = 30, tab = "Muster",
                    title = "Muster", kicker = APP, tagline = "Events, rallies, loot and world sightings" },
-    Warfront   = { color = { 0.77, 0.12, 0.23 }, icon = "Interface\\Icons\\INV_BannerPVP_01",      motif = "war",     order = 70, tab = "Warfront",
+    Warfront   = { color = { 0.77, 0.12, 0.23 }, icon = MEDIA .. "BadgeWarfront", glyph = MEDIA .. "IconWarfront", art = MEDIA .. "ArtWarfront",
+                   motif = "war", order = 70, tab = "Warfront",
                    title = "Warfront", kicker = APP, tagline = "Radar, Kill on Sight, bounties and your PvP record" },
     Intel      = { color = { 0.22, 0.71, 0.91 }, icon = "Interface\\Icons\\INV_Misc_Spyglass_03",  motif = "radar",   order = 75, tab = "Intel",
                    title = "Intel (retired)", kicker = APP, tagline = "Retired: sightings and timers moved to RUIN Muster" },
@@ -205,30 +206,51 @@ function MOTIFS.torches(box, t)
     end
 end
 
--- Warfront: war stripes, crossed swords and rising embers.
+-- Warfront: the radar's beam sweeps round, each blip flaring as it passes,
+-- and the fight's crossed swords glow like embers. (Same center and blips as
+-- tools/art/make_art.py's art_warfront.)
 function MOTIFS.war(box, t)
-    local c = t.color
-    for i = -2, 14 do
-        local s = tex(box, "BACKGROUND", c[1], c[2], c[3], 0.28)
-        s:SetSize(10, 150)
-        s:SetPoint("CENTER", box, "LEFT", i * 22, 0)
-        s:SetRotation(math.rad(32))
+    local cx, cy = 210, 32
+    local hot = bright(t)
+    -- the beam and a short trail behind it
+    local beam = {}
+    for k = 0, 5 do
+        local seg = tex(box, "OVERLAY", hot[1], hot[2], hot[3], 1)
+        seg:SetSize(26, k == 0 and 2 or 1.5)
+        beam[k] = seg
     end
-    local swords = icon(box, "Interface\\Icons\\Ability_DualWield", 40)
-    swords:SetPoint("RIGHT", -14, 0)
-    local embers = {}
-    for i = 1, 16 do
-        local e = tex(box, "OVERLAY", 1, 0.55 + (i % 3) * 0.12, 0.15, 1)
-        e:SetSize(2 + i % 2, 2 + i % 2)
-        embers[i] = { tex = e, x = (i * 37) % 240, speed = 10 + (i * 7) % 18, phase = i * 0.37 }
+    local blips = {}
+    for i, b in ipairs({ { 0.9, 17 }, { 2.55, 23 }, { 4.35, 12 }, { 5.6, 21 } }) do
+        local d = tex(box, "OVERLAY", 1, 0.42, 0.40, 1)
+        d:SetSize(5, 5)
+        d:SetRotation(math.pi / 4)
+        d:SetPoint("CENTER", box, "TOPLEFT", cx + b[2] * math.cos(b[1]), -(cy + b[2] * math.sin(b[1])))
+        local halo = tex(box, "ARTWORK", 1, 0.3, 0.3, 0.3)
+        halo:SetSize(11, 11)
+        halo:SetRotation(math.pi / 4)
+        halo:SetPoint("CENTER", d, "CENTER", 0, 0)
+        blips[i] = { tex = d, halo = halo, angle = b[1] }
     end
-    return function(elapsed, time)
-        for _, e in ipairs(embers) do
-            local p = ((time * e.speed / 60) + e.phase) % 1
-            e.tex:ClearAllPoints()
-            e.tex:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", e.x + math.sin(time + e.phase * 9) * 4, p * 64)
-            e.tex:SetAlpha((1 - p) * 0.9)
+    local ember = tex(box, "ARTWORK", 1, 0.45, 0.25, 0.25)
+    ember:SetSize(30, 30)
+    ember:SetRotation(math.pi / 4)
+    ember:SetPoint("CENTER", box, "TOPLEFT", 150, -32)
+    return function(_, time)
+        local a = (time * 1.4) % (2 * math.pi)
+        for k, seg in pairs(beam) do
+            local ak = a - k * 0.09
+            seg:ClearAllPoints()
+            seg:SetPoint("CENTER", box, "TOPLEFT", cx + 13.5 * math.cos(ak), -(cy + 13.5 * math.sin(ak)))
+            seg:SetRotation(-ak)
+            seg:SetAlpha(k == 0 and 0.95 or (0.42 - k * 0.07))
         end
+        for _, b in ipairs(blips) do
+            local behind = (a - b.angle) % (2 * math.pi)
+            local f = math.max(0, 1 - behind / 2.2)
+            b.tex:SetAlpha(0.15 + 0.85 * f)
+            b.halo:SetAlpha(0.35 * f)
+        end
+        ember:SetAlpha(0.10 + 0.10 * (0.5 + 0.5 * math.sin(time * 2.1)) + 0.05 * math.sin(time * 5.3))
     end
 end
 

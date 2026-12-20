@@ -1383,11 +1383,12 @@ local function buildSettingsPanel(p)
     ohint:SetPoint("LEFT", oh, "RIGHT", 10, 0)
     settings.orderReset = Wd.Button(order, "Reset", 64, function() settings.orderPick = nil; UI:ResetTabOrder() end)
     settings.orderReset:SetPoint("TOPRIGHT", -8, -6)
-    settings.orderRight = Wd.Button(order, "Move right", 92, function()
+    local across = main and main.native        -- the Blizzard window's tiles run across; RUIN's tabs run down
+    settings.orderRight = Wd.Button(order, across and "Move right" or "Move down", 92, function()
         if settings.orderPick then UI:MoveTab(settings.orderPick, 1) end
     end)
     settings.orderRight:SetPoint("RIGHT", settings.orderReset, "LEFT", -6, 0)
-    settings.orderLeft = Wd.Button(order, "Move left", 92, function()
+    settings.orderLeft = Wd.Button(order, across and "Move left" or "Move up", 92, function()
         if settings.orderPick then UI:MoveTab(settings.orderPick, -1) end
     end)
     settings.orderLeft:SetPoint("RIGHT", settings.orderRight, "LEFT", -4, 0)
@@ -1596,6 +1597,9 @@ end
 ---------------------------------------------------------------------------
 local WINDOW_W, WINDOW_H = 780, 660
 local TITLE_H, TAB_H, TAB_GAP = 50, 26, 4
+-- RUIN's own window: the modules are tabs down its left side, standing out
+-- from the window's edge; the open one is longer and joins the window
+local SIDE_W, SIDE_H, SIDE_GAP, SIDE_IN = 136, 34, 4, 10
 
 local function themeForTab(t)
     if t.module then return ns.ThemeFor(t.module.name, t.module) end
@@ -1667,6 +1671,23 @@ local function paintTab(t)
     end
     if b.native then
         pcall(on and PanelTemplates_SelectTab or PanelTemplates_DeselectTab, b)
+        return
+    end
+    if b.side then
+        -- the open tab reaches the window and takes its color, its edge on
+        -- that side gone, so the page runs out into it; the rest stand back
+        b:ClearAllPoints()
+        b:SetPoint("TOPRIGHT", tabStrip, "TOPRIGHT", on and 0 or -2, b.sideY or 0)
+        b:SetWidth(on and SIDE_W or (b.hover and SIDE_W - SIDE_IN + 4 or SIDE_W - SIDE_IN))
+        Wd.Skin(b, on and "bg" or "panel", on and 0.97 or 0.94, on and (b.edgeKey or "border") or "line")
+        b.skinEdges.RIGHT:SetShown(not on)
+        b.text:SetTextColor(on and 1 or (b.hover and P.text[1] or P.sub[1]), on and 1 or (b.hover and P.text[2] or P.sub[2]),
+            on and 1 or (b.hover and P.text[3] or P.sub[3]))
+        b.wash:SetShown(on or b.hover and true or false)
+        b.wash:SetAlpha(on and 1 or 0.5)
+        b.line:SetShown(on or b.hover and true or false)
+        b.line:SetAlpha(on and 1 or 0.45)
+        b.icon:SetAlpha((on or b.hover) and 1 or 0.72)
         return
     end
     if on then
@@ -1866,6 +1887,53 @@ function UI:LayoutTabs()
             nb:HookScript("OnLeave", function(self) self.hover = false; paintTab(t) end)
             t.button = nb
         end
+        if not t.button and main.side then
+            local theme = themeForTab(t)
+            local s2 = Wd.SchemeFor(theme)
+            local ac = s2.accent
+            local b = CreateFrame("Button", nil, tabStrip)
+            b.ruinTheme, b.side, b.edgeKey = theme, true, s2.edge
+            b:SetHeight(SIDE_H)
+            b:SetWidth(SIDE_W - SIDE_IN)
+            Wd.Skin(b, "panel", 0.94, "line")
+            b.wash = b:CreateTexture(nil, "BACKGROUND", nil, -6)
+            b.wash:SetAllPoints()
+            b.wash:SetColorTexture(1, 1, 1, 1)
+            if not (CreateColor and b.wash.SetGradient and pcall(b.wash.SetGradient, b.wash, "HORIZONTAL",
+                CreateColor(ac[1], ac[2], ac[3], 0.24), CreateColor(ac[1], ac[2], ac[3], 0.02))) then
+                b.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.12)
+            end
+            b.wash:Hide()
+            b.line = b:CreateTexture(nil, "OVERLAY")
+            b.line:SetColorTexture(ac[1], ac[2], ac[3], 1)
+            b.line:SetWidth(3)
+            b.line:SetPoint("TOPLEFT", 0, 0)
+            b.line:SetPoint("BOTTOMLEFT", 0, 0)
+            b.line:Hide()
+            b.icon = b:CreateTexture(nil, "ARTWORK")
+            b.icon:SetSize(17, 17)
+            b.icon:SetPoint("LEFT", 12, 0)
+            if theme.glyph then
+                local ic = s2.icon or ac
+                b.icon:SetTexture(theme.glyph)
+                b.icon:SetVertexColor(ic[1], ic[2], ic[3], 1)
+            else
+                b.icon:SetTexture(theme.tabIcon or theme.icon)
+                if not (type(theme.tabIcon or theme.icon) == "string" and (theme.tabIcon or theme.icon):find("RUIN_Core", 1, true)) then
+                    pcall(b.icon.SetMask, b.icon, ROUND_MASK)
+                end
+            end
+            b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+            b.text:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
+            b.text:SetPoint("RIGHT", b, "RIGHT", -8, 0)
+            b.text:SetJustifyH("LEFT")
+            if b.text.SetWordWrap then b.text:SetWordWrap(false) end
+            b.text:SetText(tabLabel(t))
+            b:SetScript("OnClick", function() UI:SelectTab(i) end)
+            b:SetScript("OnEnter", function(self) self.hover = true; paintTab(t) end)
+            b:SetScript("OnLeave", function(self) self.hover = false; paintTab(t) end)
+            t.button = b
+        end
         if not t.button then
             local theme = themeForTab(t)
             local b = CreateFrame("Button", nil, tabStrip)
@@ -1916,6 +1984,16 @@ function UI:LayoutTabs()
         if not selectedTab and sorted[1] then UI:SelectTab(sorted[1].i) end
         return
     end
+    if main.side then
+        -- down the left side, top to bottom in tab order
+        for k, e in ipairs(sorted) do
+            e.t.button.sideY = -(k - 1) * (SIDE_H + SIDE_GAP)
+            paintTab(e.t)
+        end
+        tabStrip:SetHeight(math.max(SIDE_H, #sorted * (SIDE_H + SIDE_GAP) - SIDE_GAP))
+        if not selectedTab and sorted[1] then UI:SelectTab(sorted[1].i) end
+        return
+    end
     local x, row = 0, 0
     local width = WINDOW_W - 24
     for _, e in ipairs(sorted) do
@@ -1935,7 +2013,7 @@ function UI:LayoutTabs()
     if not selectedTab and sorted[1] then UI:SelectTab(sorted[1].i) end
 end
 
--- Tab labels in the order they appear along the top.
+-- Tab labels in the order they appear (down the side, or along the top).
 function UI:TabLabels()
     local sorted = sortedTabs()
     local out = {}
@@ -2126,17 +2204,19 @@ function UI:CreateMain()
     pill:SetPoint("LEFT", main.stateDot, "LEFT", -9, 0)
     pill:SetPoint("RIGHT", main.state, "RIGHT", 10, 0)
 
+    -- the module tabs, standing out from the window's left edge (past the
+    -- game-style border, when the window has one)
+    main.side = true
     tabStrip = CreateFrame("Frame", nil, main)
-    tabStrip:SetPoint("TOPLEFT", main, "TOPLEFT", 12, -(TITLE_H + 8))
-    tabStrip:SetPoint("RIGHT", main, "RIGHT", -12, 0)
-    tabStrip:SetHeight(TAB_H)
-    local tabBase = tabStrip:CreateTexture(nil, "BACKGROUND")       -- the hairline the tabs stand on
-    tabBase:SetColorTexture(P.line[1], P.line[2], P.line[3], 1)
-    tabBase:SetHeight(1)
-    tabBase:SetPoint("BOTTOMLEFT", 0, 0)
-    tabBase:SetPoint("BOTTOMRIGHT", 0, 0)
+    local out = main.ruinWindowEdge and 6 or 0
+    tabStrip:SetPoint("TOPRIGHT", main, "TOPLEFT", 2 - out, -(TITLE_H + 12))
+    tabStrip:SetWidth(SIDE_W)
+    tabStrip:SetHeight(SIDE_H)
+    tabStrip:SetFrameLevel((main:GetFrameLevel() or 1) + 25)
+    -- the window stays on screen with its tabs
+    if main.SetClampRectInsets then main:SetClampRectInsets(-(SIDE_W + out), 0, 0, 0) end
     content = CreateFrame("Frame", nil, main)
-    content:SetPoint("TOPLEFT", main, "TOPLEFT", 10, -(TITLE_H + 8 + TAB_H + TAB_GAP + 2))
+    content:SetPoint("TOPLEFT", main, "TOPLEFT", 10, -(TITLE_H + 10))
     content:SetPoint("BOTTOMRIGHT", main, "BOTTOMRIGHT", -10, 10)
     Wd.Skin(content, "panel", 0.55, "border")
     end
@@ -2186,7 +2266,7 @@ function UI:ApplyScale()
     local scale = (ns.db and ns.db.settings.couchMode) and COUCH_SCALE or BASE_SCALE
     if main and UIParent and UIParent.GetHeight then
         local sh, sw = UIParent:GetHeight() or 0, UIParent:GetWidth() or 0
-        local h, w = main:GetHeight() or 0, main:GetWidth() or 0
+        local h, w = main:GetHeight() or 0, (main:GetWidth() or 0) + (main.side and SIDE_W or 0)
         if h > 0 and w > 0 and sh > 0 and sw > 0 then
             scale = math.min(scale, (sh * 0.94) / h, (sw * 0.96) / w)
         end
