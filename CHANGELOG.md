@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.10
+
+- **Overview's Overlord Forever box** says what RUIN Warfront adds beside Overlord (radar, Kill on Sight, bounties and Most Wanted), instead of Muster.
+
 ## 0.9.9
 
 - **Melee and Ranged role icons** beside Tank, Healer and DPS, for RUIN Muster's split of DPS into melee and ranged: Melee wears the DPS icon, and Ranged has a bow and arrow in the same style.

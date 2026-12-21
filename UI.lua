@@ -916,10 +916,10 @@ local function refreshGuild()
 
     local ovState = UI:OverlordState()
     if ovState == "loaded" then
-        guild.ovText:SetText("Installed. The faction-wide campaign and keeps run on Overlord; Muster adds org rallies, bounties and RUIN's own Most Wanted.")
+        guild.ovText:SetText("Installed. The faction-wide campaign and keeps run on Overlord; RUIN Warfront adds RUIN's radar, Kill on Sight, bounties and Most Wanted.")
         guild.ovButton:Show()
     elseif ovState == "off" then
-        guild.ovText:SetText(GREY .. "Installed but switched off. Turn it on in the AddOns list and reload; RUIN uses it for world PvP.|r")
+        guild.ovText:SetText(GREY .. "Installed but switched off. Turn it on in the AddOns list and reload; RUIN uses it for the faction-wide campaign and keeps.|r")
         guild.ovButton:Hide()
     else
         guild.ovText:SetText(GREY .. "Not installed. RUIN uses it for the faction-wide campaign and keeps; get it on CurseForge.|r")
