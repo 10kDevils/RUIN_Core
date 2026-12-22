@@ -1465,7 +1465,7 @@ refreshSettings = function()
         settings.reveal:SetText(settings.showPhrase and "Hide key phrase" or "Show key phrase")
     end
 
-    -- Only the buttons that do something for you, in one or two rows.
+    -- Only the buttons that do something for you, in one to three rows.
     local admin = ns.Org:IsAdmin()
     local tech = not admin and ns.Org:IsTech()
     local runs = admin or tech
@@ -1473,12 +1473,13 @@ refreshSettings = function()
     if k and runs then row1[#row1 + 1] = settings.export end
     if k and (admin or (k.oc ~= nil and ns.Org:AmOfficer())) then row1[#row1 + 1] = settings.send end
     if not k then row1[#row1 + 1] = settings.create end
-    if k and admin then row1[#row1 + 1] = settings.transfer; row1[#row1 + 1] = settings.tech; row1[#row1 + 1] = settings.disband end
     if k and not admin then row1[#row1 + 1] = settings.leave end
     if k and tech and ns.Org:CanClaimAdmin() then row1[#row1 + 1] = settings.claim end
     -- the admin's (or Technical Officer's) own character on a PC without the signing seed can recover it
     if k and not runs and k.pk and ns.playerGUID and (k.admin == ns.playerGUID or (type(k.tc) == "table" and k.tc.g == ns.playerGUID)) then row1[#row1 + 1] = settings.recovery end
     local row2 = runs and { settings.addGuild, settings.rotate, settings.lockout, settings.links, settings.blockWords } or {}
+    -- who runs the org: a row of their own (on the first row, Disband ran out of the window)
+    local row3 = k and admin and { settings.transfer, settings.tech, settings.disband } or {}
     settings.adminLabel:SetText(C.gold .. (tech and "Technical|r" or "Org admin|r"))
     local all = { settings.import, settings.export, settings.send, settings.create, settings.transfer, settings.tech, settings.claim, settings.leave, settings.disband, settings.lockout, settings.addGuild, settings.rotate, settings.links, settings.blockWords, settings.recovery, settings.minVersion }
     for _, b in ipairs(all) do b:Hide() end
@@ -1496,6 +1497,7 @@ refreshSettings = function()
     settings.adminLabel:SetPoint("TOPLEFT", settings.keyCard, "TOPLEFT", 12, -136)
     settings.adminLabel:SetShown(#row2 > 0)
     place(row2, -130, 82)
+    place(row3, -162, 82)
     -- the admin's recovery code and the org minimum version, in the card's top right
     if runs and k and k.pk then
         settings.minVersion:ClearAllPoints()
@@ -1507,7 +1509,7 @@ refreshSettings = function()
         settings.recovery:SetPoint("TOPRIGHT", settings.minVersion, "BOTTOMLEFT", 196, -6)
         settings.recovery:Show()
     end
-    settings.keyCard:SetHeight(#row2 > 0 and 164 or 132)
+    settings.keyCard:SetHeight(#row3 > 0 and 196 or #row2 > 0 and 164 or 132)
     -- your guild's settings (only with RUIN Muster installed, and in a guild)
     local muster = RUIN_API and RUIN_API.GetModule and RUIN_API:GetModule("Muster")
     local showGS = ns.guildName ~= nil and muster ~= nil

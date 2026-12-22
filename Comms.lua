@@ -18,6 +18,10 @@ local TOKEN_CAP, TOKEN_RATE = 6, 1.0
 local BACKOFF_PAUSE, BACKOFF_FOR = 6, 90     -- after "too fast": silent 6 s, half speed for 90 s
 local OTHERS_WINDOW, OTHERS_MAX = 3, 4       -- other addons sent this many in 3 s: wait
 local QUEUE_MAX_AGE = 60
+-- Catching someone up (Kill on Sight, flags, the treasury's book) queues up to
+-- a few hundred BULK messages, and they leave at about one a second: they may
+-- wait longer, or everything past the first minute's worth would never arrive.
+local BULK_MAX_AGE = 480
 local PARTIAL_MAX_AGE = 90     -- long messages (shared routes) arrive at about one part a second
 local PARTIALS_PER_SENDER, PARTIALS_MAX = 8, 400
 
@@ -161,7 +165,20 @@ end
 -- sealed when its turn to go out comes, one per tick, not all at once when
 -- it's queued. Big batches (a guild roster is 30 messages) used to seal in
 -- one go and stall a frame.
-local LAZY_OVER = 400        -- bytes: shorter ones are sealed at once
+local LAZY_OVER = 400        -- bytes: shorter ones are sealed at once (BULK never is)
+local BULK = Comms.PRIORITY.BULK
+-- Two people connecting close together make every module share the same lists
+-- twice: a copy still waiting gives way to the new one, which goes to the end
+-- of the queue (so "on, off, on" still ends with on). One that's partly sent
+-- stays: whoever just came needs the whole message.
+local function dropWaiting(kind, payload, scope, target)
+    local q = queues[BULK]
+    for i = #q, 1, -1 do
+        local it = q[i]
+        if it.payload == payload and it.kind == kind and it.scope == scope and it.target == target
+            and not (it.grp and it.grp.started) then table.remove(q, i) end
+    end
+end
 -- opts (optional): { player = true } for a whisper the player chose to send
 -- (a key offer, an admin hand-over, a join request they clicked). It always
 -- goes out, even to someone RUIN holds as offline, and the game's
@@ -182,12 +199,15 @@ function Comms:Send(kind, data, scope, target, priority, opts)
     local queue = queues[priority or Comms.PRIORITY.NORMAL] or queues[2]
     local now = GetTime()
     local sealed = SEALED[scope] and not Comms.PLAIN[scope][kind] and Comms:Encrypting()
-    if sealed and #payload > LAZY_OVER then
+    local bulk = queue == queues[BULK]
+    if bulk then dropWaiting(kind, payload, scope, target) end
+    local maxAge = bulk and BULK_MAX_AGE or nil
+    if sealed and (bulk or #payload > LAZY_OVER) then
         if not scopeKey(scope) then
             ns:Debug("no data key yet: not sending " .. tostring(kind))
             return false
         end
-        queue[#queue + 1] = { job = true, kind = kind, payload = payload, scope = scope, target = target, t = now, player = player }
+        queue[#queue + 1] = { job = true, kind = kind, payload = payload, scope = scope, target = target, t = now, player = player, maxAge = maxAge }
         wakeFlush()
         return true
     end
@@ -196,7 +216,8 @@ function Comms:Send(kind, data, scope, target, priority, opts)
     -- the parts of one message share grp: once one has gone out, the rest go too
     local grp = #list > 1 and {} or nil
     for _, text in ipairs(list) do
-        queue[#queue + 1] = { text = text, scope = scope, target = target, t = now, player = player, grp = grp }
+        queue[#queue + 1] = { text = text, scope = scope, target = target, t = now, player = player, grp = grp, maxAge = maxAge,
+                              kind = bulk and kind or nil, payload = bulk and payload or nil }
     end
     wakeFlush()
     return true
@@ -209,9 +230,10 @@ local function expand(queue, i)
     if not list then return end
     local grp = #list > 1 and {} or nil
     for n = #list, 1, -1 do
-        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player, grp = grp })
+        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player, grp = grp, maxAge = job.maxAge })
     end
 end
+Comms.QueuedBulk = function() return #queues[BULK] end
 Comms.PendingJobs = function()
     local n = 0
     for _, q in ipairs(queues) do for _, it in ipairs(q) do if it.job then n = n + 1 end end end
@@ -321,16 +343,17 @@ local function flush()
         while i <= #queue do
             if tokens < 1 then return end
             local item = queue[i]
-            if item.job and now - item.t <= QUEUE_MAX_AGE then
+            local maxAge = item.maxAge or QUEUE_MAX_AGE
+            if item.job and now - item.t <= maxAge then
                 -- one long message sealed per tick at most
                 if expanded then return end
                 expanded = true
                 expand(queue, i)
                 item = queue[i]
             end
-            if not item then
-                break
-            elseif now - item.t > QUEUE_MAX_AGE and not (item.grp and item.grp.started and now - item.t <= QUEUE_MAX_AGE * 3) then
+            if not item or not item.text then
+                break                   -- nothing left, or the next long message's turn comes on the next tick
+            elseif now - item.t > maxAge and not (item.grp and item.grp.started and now - item.t <= maxAge * 3) then
                 -- too old: dropped (but a message whose first parts went out
                 -- is finished, or the receiver gets nothing of it)
                 table.remove(queue, i)
@@ -482,6 +505,33 @@ function Comms:ScopeForChannel(...)
     return nil
 end
 
+-- "Someone just connected, bring them up to date": modules send ASK (Codex,
+-- WASK) to the org, and every member answers with their share. With hundreds
+-- online someone connects all the time, so the bigger the org online, the
+-- longer the answers wait for each other: asks that come meanwhile get one
+-- answer, together, at the end. Up to 25 online, every ask is answered at once.
+-- Finder's is always answered at once: only members who are looking answer it,
+-- and nobody should look at an empty board.
+local ASK_FREE, ASK_EACH, ASK_MAX = 25, 1.5, 150
+local askAnswered, askPending = {}, {}
+function Comms:AskGap()
+    local P = ns.Presence
+    local n = P and P.OnlineCount and P:OnlineCount() or 0
+    if n <= ASK_FREE then return 0 end
+    return math.min(ASK_MAX, n * ASK_EACH)
+end
+-- true: answer now; false: this ask waits, and is answered with the others
+local function answerNow(kind, again)
+    if not (kind:find(":ASK$") or kind:find(":WASK$")) or kind == "Finder:ASK" then return true end
+    if askPending[kind] then return false end
+    local now, last = GetTime(), askAnswered[kind]
+    local wait = last and (last + Comms:AskGap() - now) or 0
+    if wait <= 0 then askAnswered[kind] = now; return true end
+    askPending[kind] = true
+    C_Timer.After(wait, function() askPending[kind] = nil; askAnswered[kind] = GetTime(); again() end)
+    return false
+end
+
 function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChannelID, localID, channelName)
     -- Retail 12.x can hand addons "secret" values during a lockdown: they can't be compared or read
     local secret = rawget(_G, "issecretvalue")
@@ -619,12 +669,15 @@ function Comms:OnAddonMessage(prefix, text, chatType, sender, target, zoneChanne
     if NL then NL.Note("in", scope, "ok", sender, kind) end
     local list = handlers[kind]
     if not list then return end
-    for i = 1, #list do
-        local ok, e
-        if ns.Timed then ok, e = ns.Timed("message " .. kind, list[i], data, sender, scope)
-        else ok, e = pcall(list[i], data, sender, scope) end
-        if not ok then ns.ReportError(e) end
+    local function deliver()
+        for i = 1, #list do
+            local ok, e
+            if ns.Timed then ok, e = ns.Timed("message " .. kind, list[i], data, sender, scope)
+            else ok, e = pcall(list[i], data, sender, scope) end
+            if not ok then ns.ReportError(e) end
+        end
     end
+    if answerNow(kind, deliver) then deliver() end
 end
 
 ---------------------------------------------------------------------------

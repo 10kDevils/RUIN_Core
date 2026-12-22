@@ -494,7 +494,8 @@ end
 -- Pathfinder's own day / night button, when nothing else is there to click.
 local ownDayNight
 local function serverHour()
-    local h, mi = GetGameTime and GetGameTime()
+    local h, mi
+    if GetGameTime then h, mi = GetGameTime() end
     return h or tonumber(date and date("%H")) or 12, mi or 0
 end
 local function isDay() local h = serverHour(); return h >= 6 and h < 18 end

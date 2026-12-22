@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.11
+
+- **Members who just logged in get everything.** RUIN sends about one message a second and used to drop whatever had waited a minute, so long lists (Kill on Sight, flags, loot notes, the treasury's book, craft requests) reached them cut off, always at the same place. Catch-up messages now wait their turn, and the same list isn't queued twice.
+- **Lighter in a big org.** Someone connects all the time in a large org, and each time every member answered at once. With more than 25 online, members who connect close together are answered together.
+- **Settings > Org: the admin's buttons fit.** Transfer admin, Technical Officer and Disband org have their own row; Disband ran out of the window.
+- 0.9.9 and later can be picked as the org's minimum version right away.
+
 ## 0.9.10
 
 - **Overview's Overlord Forever box** says what RUIN Warfront adds beside Overlord (radar, Kill on Sight, bounties and Most Wanted), instead of Muster.

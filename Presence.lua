@@ -437,6 +437,15 @@ function Presence:GetOnlineList()
     return list
 end
 
+-- How many RUIN users are online across the org, roughly and cheaply (Comms
+-- paces its answers by it).
+function Presence:OnlineCount()
+    local n = 0
+    for _ in pairs(orgPeers) do n = n + 1 end
+    for guid in pairs(guildPeers) do if not orgPeers[guid] then n = n + 1 end end
+    return n
+end
+
 function Presence:CountOnline()
     local guilds, members = {}, 0
     for _, row in ipairs(Presence:GetOnlineList()) do
