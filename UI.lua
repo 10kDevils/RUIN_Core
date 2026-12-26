@@ -1693,11 +1693,12 @@ local function paintTab(t)
         b.skinEdges.RIGHT:SetShown(not on)
         b.text:SetTextColor(on and 1 or (b.hover and P.text[1] or P.sub[1]), on and 1 or (b.hover and P.text[2] or P.sub[2]),
             on and 1 or (b.hover and P.text[3] or P.sub[3]))
-        b.wash:SetShown(on or b.hover and true or false)
-        b.wash:SetAlpha(on and 1 or 0.5)
+        -- a resting tab keeps some of its module's color
+        b.wash:SetShown(true)
+        b.wash:SetAlpha(on and 1 or (b.hover and 0.75 or 0.5))
         b.line:SetShown(on or b.hover and true or false)
         b.line:SetAlpha(on and 1 or 0.45)
-        b.icon:SetAlpha((on or b.hover) and 1 or 0.72)
+        b.icon:SetAlpha(1)
         return
     end
     if on then
@@ -1922,7 +1923,7 @@ function UI:LayoutTabs()
             b.wash:SetAllPoints()
             b.wash:SetColorTexture(1, 1, 1, 1)
             if not (CreateColor and b.wash.SetGradient and pcall(b.wash.SetGradient, b.wash, "HORIZONTAL",
-                CreateColor(ac[1], ac[2], ac[3], 0.24), CreateColor(ac[1], ac[2], ac[3], 0.02))) then
+                CreateColor(ac[1], ac[2], ac[3], 0.34), CreateColor(ac[1], ac[2], ac[3], 0.04))) then
                 b.wash:SetColorTexture(ac[1], ac[2], ac[3], 0.12)
             end
             b.wash:Hide()
