@@ -22,33 +22,33 @@ local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 -- glyph: the glyph alone, white, tinted wherever it's drawn (tabs)
 -- art:   the header's line drawing; motif names the motion drawn over it
 ns.THEMES = {
-    Codex      = { color = { 0.56, 0.22, 0.98 }, icon = MEDIA .. "BadgeCodex", glyph = MEDIA .. "IconCodex", art = MEDIA .. "ArtCodex",
+    Codex      = { color = { 0.55, 0.27, 0.91 }, icon = MEDIA .. "BadgeCodex", glyph = MEDIA .. "IconCodex", art = MEDIA .. "ArtCodex",
                    motif = "tome", order = 80, tab = "Codex",
                    title = "Codex", kicker = APP, tagline = "Class macros, macro commands, and a dungeon and raid journal with boss loot" },
-    Pathfinder = { color = { 0.22, 0.70, 0.12 }, icon = MEDIA .. "BadgePathfinder", glyph = MEDIA .. "IconPathfinder", art = MEDIA .. "ArtPathfinder",
+    Pathfinder = { color = { 0.27, 0.65, 0.18 }, icon = MEDIA .. "BadgePathfinder", glyph = MEDIA .. "IconPathfinder", art = MEDIA .. "ArtPathfinder",
                    motif = "trail", order = 60, tab = "Pathfinder",
                    title = "Pathfinder", kicker = APP, tagline = "Leveling routes and your quests, with the rest of RUIN" },
-    Guild      = { color = { 1.00, 0.74, 0.22 }, icon = MEDIA .. "BadgeGuild", tabIcon = ns.Brand.ICON, art = MEDIA .. "ArtGuild",
+    Guild      = { color = { 0.95, 0.73, 0.30 }, icon = MEDIA .. "BadgeGuild", tabIcon = ns.Brand.ICON, art = MEDIA .. "ArtGuild",
                    motif = "banners", order = 10, tab = "Guild",
                    title = "Guild & Community", kicker = APP, tagline = "Who's online, guild news and RUIN's links", core = true },
-    Finder     = { color = { 0.96, 0.18, 0.52 }, icon = MEDIA .. "BadgeFinder", glyph = MEDIA .. "IconFinder", art = MEDIA .. "ArtFinder",
+    Finder     = { color = { 0.89, 0.25, 0.53 }, icon = MEDIA .. "BadgeFinder", glyph = MEDIA .. "IconFinder", art = MEDIA .. "ArtFinder",
                    motif = "board", order = 20, tab = "Finder",
                    title = "Finder", kicker = APP, tagline = "Find people in RUIN to group with, right now" },
-    Muster     = { color = { 0.98, 0.36, 0.05 }, icon = MEDIA .. "BadgeMuster", glyph = MEDIA .. "IconMuster", art = MEDIA .. "ArtMuster",
+    Muster     = { color = { 0.92, 0.37, 0.11 }, icon = MEDIA .. "BadgeMuster", glyph = MEDIA .. "IconMuster", art = MEDIA .. "ArtMuster",
                    motif = "torches", order = 40, tab = "Muster",
                    title = "Muster", kicker = APP, tagline = "Events, rallies, loot and world sightings" },
-    Warfront   = { color = { 0.90, 0.05, 0.17 }, icon = MEDIA .. "BadgeWarfront", glyph = MEDIA .. "IconWarfront", art = MEDIA .. "ArtWarfront",
+    Warfront   = { color = { 0.84, 0.09, 0.20 }, icon = MEDIA .. "BadgeWarfront", glyph = MEDIA .. "IconWarfront", art = MEDIA .. "ArtWarfront",
                    motif = "war", order = 30, tab = "Warfront",
                    title = "Warfront", kicker = APP, tagline = "Radar, Kill on Sight, bounties and your PvP record" },
     Intel      = { color = { 0.22, 0.71, 0.91 }, icon = "Interface\\Icons\\INV_Misc_Spyglass_03",  motif = "radar",   order = 75, tab = "Intel",
                    title = "Intel (retired)", kicker = APP, tagline = "Retired: sightings and timers moved to RUIN Muster" },
-    Planner    = { color = { 0.18, 0.60, 0.90 }, icon = MEDIA .. "BadgePlanner", glyph = MEDIA .. "IconPlanner", art = MEDIA .. "ArtPathfinder",
+    Planner    = { color = { 0.27, 0.61, 0.84 }, icon = MEDIA .. "BadgePlanner", glyph = MEDIA .. "IconPlanner", art = MEDIA .. "ArtPathfinder",
                    motif = "trail", order = 70, tab = "Planner",
                    title = "Planner", kicker = APP, tagline = "Ruinous Forever Planner: your next steps, gear and goals, shared with RUIN" },
-    Exchange   = { color = { 0.95, 0.64, 0.03 }, icon = MEDIA .. "BadgeExchange", glyph = MEDIA .. "IconExchange", art = MEDIA .. "ArtExchange",
+    Exchange   = { color = { 0.90, 0.62, 0.10 }, icon = MEDIA .. "BadgeExchange", glyph = MEDIA .. "IconExchange", art = MEDIA .. "ArtExchange",
                    motif = "ledger", order = 50, tab = "Exchange",
                    title = "Exchange", kicker = APP, tagline = "Auction prices, crafters and craft requests across RUIN" },
-    Settings   = { color = { 0.12, 0.74, 0.95 }, icon = MEDIA .. "BadgeSettings", glyph = MEDIA .. "IconSettings", art = MEDIA .. "ArtSettings",
+    Settings   = { color = { 0.23, 0.73, 0.90 }, icon = MEDIA .. "BadgeSettings", glyph = MEDIA .. "IconSettings", art = MEDIA .. "ArtSettings",
                    motif = "gears", order = 99, tab = "Settings",
                    title = "Settings", kicker = APP, tagline = "Your org key, options and feedback", core = true },
 }
@@ -316,7 +316,7 @@ function W.PageHeader(page, theme)
     local bg = h:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(1, 1, 1, 1)
-    local left = W.Mix(P.panelHi, c, 0.30)
+    local left = W.Mix(P.panelHi, c, 0.22)
     local ok = CreateColor and bg.SetGradient and pcall(bg.SetGradient, bg, "HORIZONTAL",
         CreateColor(left[1], left[2], left[3], 1), CreateColor(P.bg[1], P.bg[2], P.bg[3], 1))
     if not ok then bg:SetColorTexture(P.panelHi[1], P.panelHi[2], P.panelHi[3], 1) end
@@ -388,7 +388,7 @@ function W.PageHeader(page, theme)
             art:SetAllPoints()
             art:SetTexture(theme.art)
             local ic = scheme.icon or ac      -- RUIN's drawing keeps the module's color
-            art:SetVertexColor(ic[1], ic[2], ic[3], 0.85)
+            art:SetVertexColor(ic[1], ic[2], ic[3], 0.78)
             h.art = art
         else
             box:SetAlpha(0.75)

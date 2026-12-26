@@ -18,18 +18,18 @@ L.MODERN = { "core", "ruin", "pathfinder", "finder", "muster", "codex", "exchang
 L.LABEL = { blizzard = "Blizzard", ruin = "Ink", core = "RUIN", pathfinder = "Pathfinder", finder = "Finder",
             muster = "Muster", codex = "Codex", exchange = "Exchange" }
 
-local GOLD = { 1.00, 0.74, 0.22 }
+local GOLD = { 0.95, 0.73, 0.30 }
 local INK = { 0.035, 0.045, 0.075 }
 local INK_BLACK = { 0.010, 0.010, 0.013 }     -- the Ink look's background
 L.GOLD, L.INK = GOLD, INK
 local COLOR = {
     ruin = GOLD,
     core = GOLD,
-    pathfinder = { 0.22, 0.70, 0.12 },
-    finder = { 0.96, 0.18, 0.52 },
-    muster = { 0.98, 0.36, 0.05 },
-    codex = { 0.56, 0.22, 0.98 },
-    exchange = { 0.95, 0.64, 0.03 },
+    pathfinder = { 0.27, 0.65, 0.18 },
+    finder = { 0.89, 0.25, 0.53 },
+    muster = { 0.92, 0.37, 0.11 },
+    codex = { 0.55, 0.27, 0.91 },
+    exchange = { 0.90, 0.62, 0.10 },
 }
 
 -- Edge a frame like the game's tooltips (the Blizzard look), or take the

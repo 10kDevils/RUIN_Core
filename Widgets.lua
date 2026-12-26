@@ -173,13 +173,13 @@ end
 -- quiet steel edges, gold for the RUIN mark and headings, and each page's
 -- own color for whatever is selected, hovered or switched on.
 W.PALETTE = {
-    bg      = { 0.020, 0.036, 0.075 },   -- window body
-    panel   = { 0.034, 0.062, 0.124 },   -- cards and rows
-    panelHi = { 0.060, 0.108, 0.200 },   -- buttons, raised rows
-    border  = { 0.116, 0.216, 0.384 },   -- steel edges
-    line    = { 0.075, 0.139, 0.250 },   -- hairlines and dividers inside panels
-    glow    = { 0.160, 0.735, 0.930 },   -- teal: links and RUIN's own focus color
-    gold    = { 0.985, 0.745, 0.250 },   -- the RUIN mark and headline accents
+    bg      = { 0.024, 0.037, 0.069 },   -- window body
+    panel   = { 0.041, 0.065, 0.113 },   -- cards and rows
+    panelHi = { 0.071, 0.111, 0.182 },   -- buttons, raised rows
+    border  = { 0.133, 0.214, 0.345 },   -- steel edges
+    line    = { 0.086, 0.140, 0.227 },   -- hairlines and dividers inside panels
+    glow    = { 0.244, 0.726, 0.891 },   -- teal: links and RUIN's own focus color
+    gold    = { 0.944, 0.734, 0.317 },   -- the RUIN mark and headline accents
     text    = { 0.925, 0.941, 0.965 },
     sub     = { 0.584, 0.651, 0.749 },
     good    = { 0.361, 0.851, 0.451 },
@@ -377,7 +377,7 @@ function W.SchemeFor(theme)
     -- (Pathfinder's own looks for game frames are themes of their own: theme.look.)
     if W.APP_STYLE == "blizzard" and not theme.look then
         s = { color = BRONZE, accent = P.gold, edge = P.border, panel = P.panel, panelHi = P.panelHi, bg = P.bg,
-              mark = P.gold, icon = mix(c, WHITE, 0.14), core = true }
+              mark = P.gold, icon = mix(c, WHITE, 0.19), core = true }
         schemes[theme] = s
         return s
     end
@@ -385,13 +385,13 @@ function W.SchemeFor(theme)
     local Q = theme.look and W.RUIN_PALETTE or P   -- a game-frame look is the same in either window style
     s = {
         color   = c,
-        accent  = mix(c, WHITE, 0.14),           -- lighter, so lines and marks read on navy (more white washes the color out)
+        accent  = mix(c, WHITE, 0.19),           -- lighter, so lines and marks read on navy (more white washes the color out)
         edge    = mix(Q.border, c, core and 0.16 or 0.40),
-        panel   = core and Q.panel or mix(Q.panel, c, 0.075),
-        panelHi = core and Q.panelHi or mix(Q.panelHi, c, 0.16),
+        panel   = core and Q.panel or mix(Q.panel, c, 0.065),
+        panelHi = core and Q.panelHi or mix(Q.panelHi, c, 0.135),
         bg      = core and Q.bg or mix(Q.bg, c, 0.03),
         mark    = c,
-        icon    = mix(c, WHITE, 0.14),
+        icon    = mix(c, WHITE, 0.19),
         core    = core,
     }
     schemes[theme] = s
