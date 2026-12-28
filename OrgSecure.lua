@@ -169,7 +169,7 @@ function Org:VerifyMember(name, trust)
     local claimed = ns.Presence and ns.Presence:GuildOfName(name)
     if claimed and k.guilds[claimed] then
         local snap = ns.db and ns.db.orgRosters and ns.db.orgRosters.guilds and ns.db.orgRosters.guilds[claimed]
-        if claimed == ns.guildName or (snap and now() - (snap.t or 0) < 1800) then return false end
+        if claimed == ns.guildName or (snap and now() - (snap.f or snap.t or 0) < 1800) then return false end      -- f: when we last got the whole roster
         return nil
     end
     if claimed then return false end

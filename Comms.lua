@@ -15,6 +15,7 @@ local TICK = 0.1
 -- second, and it backs off when the server says "too fast" or when other
 -- addons are busy sending.
 local TOKEN_CAP, TOKEN_RATE = 6, 1.0
+local BULK_GAP = 1.2                         -- BULK never uses the burst: a burst of it on the org channel gets throttled
 local BACKOFF_PAUSE, BACKOFF_FOR = 6, 90     -- after "too fast": silent 6 s, half speed for 90 s
 local OTHERS_WINDOW, OTHERS_MAX = 3, 4       -- other addons sent this many in 3 s: wait
 local QUEUE_MAX_AGE = 60
@@ -230,10 +231,16 @@ local function expand(queue, i)
     if not list then return end
     local grp = #list > 1 and {} or nil
     for n = #list, 1, -1 do
-        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player, grp = grp, maxAge = job.maxAge })
+        table.insert(queue, i, { text = list[n], scope = job.scope, target = job.target, t = job.t, player = job.player, grp = grp, maxAge = job.maxAge, kind = job.kind })
     end
 end
 Comms.QueuedBulk = function() return #queues[BULK] end
+-- how many parts of a kind of BULK message are still waiting to go out
+function Comms:Waiting(kind)
+    local n = 0
+    for _, it in ipairs(queues[BULK]) do if it.kind == kind then n = n + 1 end end
+    return n
+end
 Comms.PendingJobs = function()
     local n = 0
     for _, q in ipairs(queues) do for _, it in ipairs(q) do if it.job then n = n + 1 end end end
@@ -306,7 +313,7 @@ local function isFailure(result)
     return result == false or (type(result) == "number" and result ~= 0)
 end
 
-local pauseUntil, slowUntil = 0, 0
+local pauseUntil, slowUntil, lastBulk = 0, 0, -999
 -- "too fast" from the server (Throttle.lua) or a throttled send: stop a moment, then go slower
 function Comms:Backoff()
     local now = GetTime()
@@ -341,7 +348,7 @@ local function flush()
         local queue = queues[p]
         local i = 1
         while i <= #queue do
-            if tokens < 1 then return end
+            if tokens < 1 or (p == BULK and now - lastBulk < BULK_GAP) then return end
             local item = queue[i]
             local maxAge = item.maxAge or QUEUE_MAX_AGE
             if item.job and now - item.t <= maxAge then
@@ -389,6 +396,7 @@ local function flush()
                     if item.grp then item.grp.started = true end
                     table.remove(queue, i)
                     tokens = tokens - 1
+                    if p == BULK then lastBulk = now end
                 end
             end
         end

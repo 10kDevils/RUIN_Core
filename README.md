@@ -42,9 +42,9 @@ Admin changes (adding or removing a guild, choosing a new key) are announced to 
 
 ## Day to day
 
-- Type in `/g` as usual. Other RUIN guilds see `[RUIN·YourTag] Name: message`, and you see theirs.
-- Officers type in `/o` as usual; other guilds' officers see `[RUIN Officer·Tag]`.
-- A line shows as its author's only when the author sent it. A line relayed for someone else (the bridge, for a guildmate without RUIN) always shows who relayed it: `Name (via Bridge): ...`.
+- Type in `/g` as usual. Other RUIN guilds see `[YourTag] Name: message`, and you see theirs.
+- Officers type in `/o` as usual; other guilds' officers see `[Officer·Tag]`.
+- A line relayed for someone else (the bridge, for a guildmate without RUIN) shows under the author's name. It's only accepted from a member of the author's guild, and who relayed a guild line is kept in the chat history.
 - Guildmates without the addon are relayed by an automatically chosen "bridge" (an online member with RUIN). They will not *see* other guilds' chat until they install RUIN.
 
 ## Commands
@@ -88,7 +88,7 @@ Two characters in two different guilds (or a friend) are enough:
 
 1. Create the key on character A, add B's guild, send the key to B. Does B get the prompt?
 2. `/ruin status` on both: do both channels say "connected"? Do you see any "Joined channel" spam? (It should be hidden.)
-3. Say something in `/g` on A. Does B see `[RUIN·Tag]`?
+3. Say something in `/g` on A. Does B see `[Tag]`?
 4. With a guildmate of A who does **not** have RUIN: does their `/g` line reach B?
 5. Officer chat the same way, if both characters are officers.
 6. `/reload` and log out/in: is the key still there? (Tests the beta SavedVariables bug.)

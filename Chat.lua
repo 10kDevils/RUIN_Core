@@ -3,7 +3,7 @@
 -- What you type in /g (or /o) is mirrored to the other RUIN guilds:
 --   * your own client re-broadcasts your line on the org (or officer) channel;
 --   * the elected bridge relays lines from guildmates who lack the addon;
---   * other guilds show it in chat as [RUIN·Tag] Name: text.
+--   * other guilds show it in chat as [Tag] Name: text ([Officer·Tag] for officer chat).
 local ADDON, ns = ...
 
 local Chat = {}
@@ -191,25 +191,23 @@ local function sanitize(text)
     return text
 end
 
--- via: who relayed the line when the author couldn't send it themselves
--- (the guild's bridge, for a guildmate without RUIN); shown after the name,
--- so a relayed line never passes for one the author sent.
-function Chat:Display(officer, d, via)
+-- A relayed line (the guild's bridge, for a guildmate without RUIN) looks like
+-- any other; who relayed a guild line is kept in the chat history (via).
+function Chat:Display(officer, d)
     local frame = _G["ChatFrame" .. (ns.db.settings.chatFrame or 1)] or DEFAULT_CHAT_FRAME
     local info = ChatTypeInfo and ChatTypeInfo[officer and "OFFICER" or "GUILD"]
     local r, g, b = 0.25, 1.0, 0.25
     if info then r, g, b = info.r, info.g, info.b end
     local gi = ns.Org:GuildInfo(d.gu)
     local tag = (gi and gi.tag) or d.gu
-    local label = officer and ("RUIN Officer·" .. tag) or ("RUIN·" .. tag)
-    local mark = via and (" |cff888888(via " .. ns.ShortName(via) .. ")|r") or ""
-    frame:AddMessage(("[%s] %s%s: %s"):format(label, colorName(d.a, d.c), mark, sanitize(d.t)), r, g, b)
+    local label = officer and ("Officer·" .. tag) or tag
+    frame:AddMessage(("[%s] %s: %s"):format(label, colorName(d.a, d.c), sanitize(d.t)), r, g, b)
 end
 
 ---------------------------------------------------------------------------
 -- Incoming
 -- The game says who sent each message. A line whose author is the sender is
--- shown as theirs; any other line is a relay, shown with who relayed it, and
+-- shown as theirs; any other line is a relay, kept with who relayed it, and
 -- only accepted from a member of the author's guild.
 ---------------------------------------------------------------------------
 local function validLine(d)
@@ -222,7 +220,7 @@ end
 -- nil when the sender wrote the line, the sender's name when they relayed it,
 -- false when the line should be dropped (the relayer is known to be in
 -- another guild). A relayer whose hello hasn't arrived yet still gets the
--- line through, always labeled with their name.
+-- line through.
 local function relayOf(d, sender)
     local g = ns.Presence:GuildOfName(sender)
     if g ~= nil and g ~= d.gu then return false end            -- a line from another guild than the sender's
@@ -240,7 +238,7 @@ ns.Comms:Register("GCHAT", function(d, sender, scope)
     if Chat:Hidden(d.a, d.t) then return end
     record({ t = time(), gu = d.gu, a = d.a, c = d.c, text = d.t, own = false, via = via })
     if not ns.db.settings.showOrgChat then return end
-    Chat:Display(false, d, via)
+    Chat:Display(false, d)
 end)
 
 ns.Comms:Register("OCHAT", function(d, sender, scope)
@@ -252,7 +250,7 @@ ns.Comms:Register("OCHAT", function(d, sender, scope)
     if via == false then return end
     if isDuplicate(dedupKey(ns.NormalizeName(d.a), d.t)) then return end
     if not ns.db.settings.showOfficerChat then return end
-    Chat:Display(true, d, via)
+    Chat:Display(true, d)
 end)
 
 ---------------------------------------------------------------------------

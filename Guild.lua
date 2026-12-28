@@ -567,6 +567,7 @@ function GUI.RefreshRoster()
         for _, g in ipairs(ns.OrgRoster:Guilds()) do
             if g.name == roster.guild and not g.own then
                 where = where .. (g.updated and ("  ·  shared " .. G.Ago(g.updated) .. " ago") or "  ·  not shared yet")
+                    .. (g.partial and "  ·  still arriving" or "")
             end
         end
     end

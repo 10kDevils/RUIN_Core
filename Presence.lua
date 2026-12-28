@@ -396,6 +396,14 @@ end
 function Presence:Peer(name) return Presence:OrgPeerByName(name) end
 
 -- The guild a RUIN member on the org channel says they are in.
+-- is anyone of that guild online with RUIN?
+function Presence:GuildOnline(guild)
+    for _, p in pairs(orgPeers) do
+        if p.guild == guild and GetTime() - p.t <= ORG_EXPIRE then return true end
+    end
+    return false
+end
+
 function Presence:GuildOfName(name)
     local p = Presence:OrgPeerByName(name)
     return p and p.guild or nil
