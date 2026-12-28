@@ -194,27 +194,6 @@ function People:Hierarchy()
     return list
 end
 
--- A leader away too long: one chat line per absence, to that guild's officers
--- (and to the org admin for every guild). Nothing is done to anyone.
-local alerted = {}
-function People:CheckAway()
-    if not ns.db then return end
-    local limit = People:AwayDays()
-    local admin = ns.Org:CanManage()
-    for _, m in ipairs(ns.OrgRoster:Members()) do
-        if m.rank == 0 then
-            local days = daysAway(m)
-            local mine = m.guild == ns.guildName and ns.Org:AmOfficer()
-            if days and days >= limit and (mine or admin) and not alerted[m.guild .. norm(m.name)] then
-                alerted[m.guild .. norm(m.name)] = true
-                ns:Print(("%s, guild master of %s, has been away %d days."):format(ns.ShortName(m.name), m.guild, days))
-            elseif days and days < limit then
-                alerted[m.guild .. norm(m.name)] = nil
-            end
-        end
-    end
-end
-
 ---------------------------------------------------------------------------
 -- Inactive members of your own guild
 ---------------------------------------------------------------------------
@@ -560,11 +539,3 @@ function ns.GuildUI.SetPeopleMode(mode) ui.mode = mode; ui.sel = nil; People:Ref
 for _, ev in ipairs({ "ROSTER_UPDATED", "ORG_ROSTER_UPDATED", "OFFICES_CHANGED", "PEERS_CHANGED" }) do
     ns:Subscribe(ev, function() People:Refresh() end)
 end
-local awayPending = false
-local function scheduleAway()
-    if awayPending then return end
-    awayPending = true
-    C_Timer.After(30, function() awayPending = false; People:CheckAway() end)
-end
-ns:Subscribe("ROSTER_UPDATED", scheduleAway)
-ns:Subscribe("ORG_ROSTER_UPDATED", scheduleAway)
