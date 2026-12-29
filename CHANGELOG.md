@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.12
+
+- **Rosters of big guilds arrive.** Sharing a roster of about a thousand members took longer than messages may wait to be sent, so it never came over. Rosters now go out a page at a time, show as they arrive, and after that only the changes are sent.
+- **Shorter org chat lines.** They show the guild's short name and the player: no "RUIN·" in front, and no "via" for the member who passed the line on.
+- **Richer colors in the RUIN window:** module colors, side tabs, page banners and gold.
+- **No more chat line about a guild master who has been away.** The Hierarchy page still shows it in red.
+
 ## 0.9.11
 
 - **Members who just logged in get everything.** RUIN sends about one message a second and used to drop whatever had waited a minute, so long lists (Kill on Sight, flags, loot notes, the treasury's book, craft requests) reached them cut off, always at the same place. Catch-up messages now wait their turn, and the same list isn't queued twice.

@@ -20,6 +20,11 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.12", {
+        "Rosters of big guilds arrive: a guild of a thousand members now reaches the rest of the org.",
+        "Org chat shows only the guild's short name and the player. Richer colors in the RUIN window.",
+        "With RUIN Pathfinder: every route step can be done at the level you reach it, a memory leak is fixed, and the tracker wraps long steps over up to four lines.",
+    } },
     { "0.9.9", {
         "New: the Technical Officer, named by the org admin to help run the org (Settings > Org). Handing over the admin makes you the Technical Officer, and if the admin is away 30 days they can take over.",
         "With RUIN Muster: sign up as Melee or Ranged instead of DPS, and events can ask for each. Make events from your org's Discord, too.",
