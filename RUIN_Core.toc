@@ -33,6 +33,7 @@ Modules.lua
 Guild.lua
 People.lua
 Recruit.lua
+OffGuild.lua
 Bank.lua
 MailMoney.lua
 Updates.lua

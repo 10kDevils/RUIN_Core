@@ -39,6 +39,8 @@ local function styleBox(f)
     end
 end
 
+UI.StyleBox = styleBox
+
 local function sound(kit)
     if PlaySound and SOUNDKIT and SOUNDKIT[kit] then pcall(PlaySound, SOUNDKIT[kit]) end
 end
@@ -2335,6 +2337,7 @@ function UI:ApplyScale()
     if main then main:SetScale(scale) end
     if dialog then dialog:SetScale(scale) end
     if confirm then confirm:SetScale(scale) end
+    if ns.OffGuild and ns.OffGuild.ui then ns.OffGuild.ui:SetScale(scale) end
     if ns.Widgets.ApplyHudScale then ns.Widgets.ApplyHudScale() end
 end
 

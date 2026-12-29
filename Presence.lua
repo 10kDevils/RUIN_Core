@@ -37,7 +37,7 @@ function Presence:SendGuildHello(request)
         kr = ns.Org:Rev(), ko = ns.Org:HasOfficerPart() and 1 or 0,
         b = ns.db.settings.allowBridge and 1 or 0,
         o = (ns.Org:AmOfficer() or ns.Org:CanManage()) and 1 or 0,
-        org = k and k.org or "", gs = ns.Guild and ns.Guild:SettingsStamp() or nil,
+        org = k and k.org or "", gs = ns.Guild and ns.Guild:SettingsStamp() or nil, og = ns.OffGuild and ns.OffGuild.Stamp() or nil,
         dr = select(2, ns.Org:DataKey()) or 0,
         rq = request and 1 or nil,
     }, "GUILD")
@@ -95,6 +95,7 @@ ns.Comms:Register("HELLO", function(d, sender, scope)
     end
     if d.rq == 1 and ns.Org.OnHelloRequest then ns.Org:OnHelloRequest() end
     if ns.Guild then ns.Guild:OnPeerSettings(d.gs) end
+    if ns.OffGuild then ns.OffGuild.OnPeer(d.og) end
 
     if d.rq == 1 and GetTime() - lastGuildHello > 15 then
         C_Timer.After(1 + math.random() * 4, function()

@@ -341,7 +341,12 @@ local function secureOverlay(b, slash)
     s:SetAttribute("type", "macro")
     s:SetScript("OnEnter", function() if b.LockHighlight then b:LockHighlight() end; local f = b:GetScript("OnEnter"); if f then f(b) end end)
     s:SetScript("OnLeave", function() if b.UnlockHighlight then b:UnlockHighlight() end; local f = b:GetScript("OnLeave"); if f then f(b) end end)
-    s:SetScript("PostClick", function() C_Timer.After(1, function() ns:RequestRoster() end); if b.afterSecure then b.afterSecure() end end)
+    -- (a click arrives twice, on press and on release; the game may act on either, so wait for the release)
+    s:SetScript("PostClick", function(_, _, down)
+        if down then return end
+        C_Timer.After(1, function() ns:RequestRoster() end)
+        if b.afterSecure then b.afterSecure() end
+    end)
     s:Hide()
     s.slash = slash
     b.secure = s
@@ -529,13 +534,16 @@ function GUI.BuildRoster(page)
     secureOverlay(roster.demote, "/gdemote")
     secureOverlay(roster.remove, "/gremove")
     roster.remove.afterSecure = function() G.DisarmRemove(roster.remove, "Remove") end
+    -- Kick + letter: OffGuild.lua's window (which other guild to apply to)
+    roster.kickLetter = actionButton(card, "Kick + letter", 96, "remove", go(function(e) ns.OffGuild.Open(e) end))
+    roster.kickLetter.tip = "Remove them and mail them a letter telling them to apply to one of the org's other guilds. You see both before anything happens."
     roster.note = actionButton(card, "Note", 56, "publicNote", go(editNote))
     roster.onote = actionButton(card, "Officer note", 100, "officerNote", go(function(e)
         ns.UI:ShowText("Officer note", "The note only ranks allowed to see officer notes can read (up to 31 characters).", e.officerNote or "", function(t)
             G:SetNote(e.name, t, true)
         end)
     end))
-    roster.buttons = { roster.whisper, roster.group, roster.promote, roster.demote, roster.remove, roster.note, roster.onote }
+    roster.buttons = { roster.whisper, roster.group, roster.promote, roster.demote, roster.remove, roster.kickLetter, roster.note, roster.onote }
     page:SetScript("OnShow", function() ns:RequestRoster(); ns.OrgRoster:AskMissing(); GUI.RefreshRoster() end)
 end
 
@@ -600,7 +608,7 @@ function GUI.RefreshRoster()
     end
     roster.whisper:SetEnabled(e ~= nil and e.online == true and not isMe(e))
     roster.group:SetEnabled(e ~= nil and e.online == true and not isMe(e))
-    for _, b in ipairs({ roster.promote, roster.demote, roster.remove, roster.note, roster.onote }) do
+    for _, b in ipairs({ roster.promote, roster.demote, roster.remove, roster.kickLetter, roster.note, roster.onote }) do
         b:SetEnabled((G:CanOn(b.what, e)))
     end
     -- moderation buttons only for ranks that have any of these rights, and
@@ -608,6 +616,7 @@ function GUI.RefreshRoster()
     local own = e == nil or e.own == true
     local any = own and (G:Can("promote") or G:Can("demote") or G:Can("remove"))
     roster.promote:SetShown(any); roster.demote:SetShown(any); roster.remove:SetShown(any)
+    roster.kickLetter:SetShown(ns.OffGuild ~= nil and own and G:Can("remove"))
     -- the secure buttons over Promote and Demote follow the member picked;
     -- Remove's only once you've clicked it to confirm
     aimSecure(roster.promote, e, any and (G:CanOn("promote", e)) and true or false)
