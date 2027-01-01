@@ -1782,6 +1782,39 @@ local function scheduleOfficerShare(name, tries)
     end)
 end
 
+-- A guildmate who runs RUIN but never got the org key can't hear the org at
+-- all. Their RUIN takes a first key by itself only from the guild master or
+-- rank 1, who may not be on for days: so they're offered it instead, in a
+-- window where they say yes or no (every RUIN version shows it). Once in
+-- three days at most, by the admin or one member with the key.
+local OFFER_AFTER, OFFER_AGAIN = 25, 3 * 86400
+local offering = {}
+local function offerKey(peer)
+    local k, norm = Org:Get(), ns.NormalizeName(peer.name)
+    if type(k.pk) ~= "string" or offering[norm] or not (Org:IsAdmin() or ns.Presence:IsRosterSender()) then return end
+    if ns.OrgSecure and not ns.OrgSecure.VersionOk(peer.v) then return end
+    ns.db.keyOffers = type(ns.db.keyOffers) == "table" and ns.db.keyOffers or {}
+    local offers = ns.db.keyOffers
+    if offers[norm] and ns.Now() - offers[norm] < OFFER_AGAIN then return end
+    offering[norm] = true
+    -- an officer whose key they take by themselves goes first
+    C_Timer.After(OFFER_AFTER + math.random() * 10, function()
+        offering[norm] = nil
+        local cur = Org:Get()
+        if not (cur and Org:MyGuildInOrg()) or (peer.kr or 0) > 0 or (peer.org or "") ~= "" then return end
+        if not ns.roster[norm] then return end                 -- guildmates only
+        local t = ns.Now()
+        for n, at in pairs(offers) do if t - at >= OFFER_AGAIN then offers[n] = nil end end
+        offers[norm] = t
+        local m = { k = memberCopy(cur) }
+        if (Org:CanManage() or Org:AmOfficer()) and Org.DataKeyHex then
+            local hex, r = Org:DataKeyHex()
+            if hex then m.dk = { r = r, k = hex } end
+        end
+        ns.Comms:Send("FULLKEY", m, "PEER", peer.name, ns.Comms.PRIORITY.NORMAL)
+    end)
+end
+
 -- Called by Presence whenever a guildmate's HELLO arrives.
 function Org:OnPeerKeyState(peer)
     if type(peer.org) == "string" and peer.org ~= "" and ns.db and type(ns.db.disbanded) == "table" and ns.db.disbanded[peer.org] then
@@ -1790,6 +1823,7 @@ function Org:OnPeerKeyState(peer)
     local k = Org:Get()
     if not k or not Org:MyGuildInOrg() then return end
     if peer.org and peer.org ~= "" and peer.org ~= k.org then return end
+    if (peer.kr or 0) == 0 and (peer.org or "") == "" then offerKey(peer) end
     -- a guildmate behind on the key (offline during an edit or a new data
     -- key): officers share it, and so does anyone holding a signed key
     if (peer.kr or 0) < k.rev and peer.org == k.org and (Org:AmOfficer() or type(k.pk) == "string") then

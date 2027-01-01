@@ -2,6 +2,10 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **Guild members who never got the org key are offered it.** RUIN takes a first key by itself only from the guild master or rank 1, so members who installed RUIN while neither was online stayed cut off from the org. Now a guildmate with the key offers it, and a window asks them to accept (once every three days at most).
+
 ## 0.9.14
 
 - **A guild left behind finds its way back.** When the org's key changed while nobody from a guild was online, that guild stayed on the old key and couldn't hear the rest of the org until someone with the new key logged in there. RUIN now whispers the members it remembers from a guild it can't hear and sends them the current key.
