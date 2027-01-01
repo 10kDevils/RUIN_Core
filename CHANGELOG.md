@@ -2,7 +2,7 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
-## Unreleased
+## 0.9.14
 
 - **A guild left behind finds its way back.** When the org's key changed while nobody from a guild was online, that guild stayed on the old key and couldn't hear the rest of the org until someone with the new key logged in there. RUIN now whispers the members it remembers from a guild it can't hear and sends them the current key.
 - **A guild away for more than three days gets the data key again.** Its roster copy now vouches for its members for two weeks.
