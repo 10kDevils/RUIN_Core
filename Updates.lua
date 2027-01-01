@@ -20,6 +20,9 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.15", {
+        "New to RUIN in an org guild? A guildmate's RUIN now offers you the org key: accept it, and you're connected to every guild in the org.",
+    } },
     { "0.9.14", {
         "Guilds stay connected: a guild that missed a change of the org key is found and reconnected by itself, without an officer logging in there.",
         "Messages sent right after connecting no longer get lost.",
