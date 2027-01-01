@@ -15,6 +15,11 @@ local orgPeers = {}     -- GUID -> { guid, name, guild, t, v, c, l, kr, o }
 local lastGuildHello, lastOrgHello = -999, -999
 local newestNotified
 
+local function currentOrg()
+    local k = ns.Org:Get()
+    return k and k.org
+end
+
 local function myClass()
     local _, classFile = UnitClass("player")
     return classFile
@@ -85,6 +90,8 @@ ns.Comms:Register("HELLO", function(d, sender, scope)
     p.ko, p.b, p.o, p.org = d.ko, d.b, d.o, d.org
     p.dr = tonumber(d.dr) or 0
     guildPeers[d.g] = p
+    if ns.NetLog then ns.NetLog.Peer(sender, ns.guildName, p.v, p.org ~= "" and p.kr or nil, p.dr) end
+    if ns.OrgSecure and p.org and p.org == currentOrg() then ns.OrgSecure.NoteUser(sender, ns.guildName) end
 
     noteVersion(d.v, sender, "GUILD")
     if ns.OrgSecure and not ns.OrgSecure.VersionOk(d.v) then
@@ -130,6 +137,8 @@ ns.Comms:Register("OHELLO", function(d, sender, scope)
     p.bt = type(d.bt) == "string" and d.bt:sub(1, 24) or nil      -- the Watch's BattleTag hash
     p.kr, p.o = tonumber(d.kr) or 0, d.o
     orgPeers[d.g] = p
+    if ns.NetLog then ns.NetLog.Peer(sender, d.gu, d.v, p.kr) end
+    if ns.OrgSecure then ns.OrgSecure.NoteUser(sender, d.gu) end
 
     noteVersion(d.v, sender, "ORG")
     ns.Org:OnOrgPeer(p)
@@ -155,11 +164,6 @@ local function elect(selfEligible, peerEligible)
         if fresh(p) and peerEligible(p) and (best == nil or guid < best) then best = guid end
     end
     return best
-end
-
-local function currentOrg()
-    local k = ns.Org:Get()
-    return k and k.org
 end
 
 function Presence:BridgeGUID()

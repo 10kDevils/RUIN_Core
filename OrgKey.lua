@@ -1754,7 +1754,7 @@ local function scheduleGuildShare()
         if not k then return end
         if GetTime() < guildShareSuppressedUntil then return end   -- someone else shared meanwhile
         if not (Org:MyGuildInOrg() and (Org:AmOfficer() or type(k.pk) == "string")) then return end
-        ns.Comms:Send("KEY", { k = memberCopy(k) }, "GUILD", nil, ns.Comms.PRIORITY.BULK)
+        ns.Comms:Send("KEY", { k = memberCopy(k) }, "GUILD", nil, ns.Comms.PRIORITY.NORMAL)   -- before any BULK: who logs in briefly still hands it on
         guildShareSuppressedUntil = GetTime() + 30
     end)
 end

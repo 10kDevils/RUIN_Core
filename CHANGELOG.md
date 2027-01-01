@@ -2,6 +2,13 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## Unreleased
+
+- **A guild left behind finds its way back.** When the org's key changed while nobody from a guild was online, that guild stayed on the old key and couldn't hear the rest of the org until someone with the new key logged in there. RUIN now whispers the members it remembers from a guild it can't hear and sends them the current key.
+- **A guild away for more than three days gets the data key again.** Its roster copy now vouches for its members for two weeks.
+- **Messages sent just after joining a channel aren't lost**: they're sent again a moment later.
+- **/ruin net** also lists who last had an older org key.
+
 ## 0.9.13
 
 - **Kick + letter** (Guild > Roster, for ranks that can remove members). Tick which of the org's other guilds a member can apply to, check the letter, and one click removes them. The letter goes out by itself the next time you open a mailbox (30 copper), and only if they really left.

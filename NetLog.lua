@@ -54,6 +54,23 @@ function NL.Note(dir, scope, result, sender, kind, extra)
     end
 end
 
+-- What each RUIN user last said about themselves: which org key (rev) and data
+-- key they hold. Somebody who can't connect usually holds an older one.
+function NL.Peer(name, guild, v, kr, dr)
+    local s = store()
+    if not s or type(name) ~= "string" then return end
+    s.peers = type(s.peers) == "table" and s.peers or {}
+    local n = ns.NormalizeName(name)
+    local e = s.peers[n]
+    if not e then
+        local c = 0
+        for _ in pairs(s.peers) do c = c + 1 end
+        if c >= 300 then s.peers = {} end
+        e = {}; s.peers[n] = e
+    end
+    e.n, e.g, e.v, e.kr, e.dr, e.t = name, guild, type(v) == "string" and v:sub(1, 12) or nil, tonumber(kr), tonumber(dr) or e.dr, time()
+end
+
 function NL.Report()
     local s = store()
     if not s then return end
@@ -77,6 +94,16 @@ function NL.Report()
     for i = 1, math.min(12, #list) do
         local e = list[i]
         P(("   %s (%s, last %s ago, %s)"):format(e.n, e.s or "?", SecondsToTime and SecondsToTime(time() - e.t) or (time() - e.t) .. "s", e.r))
+    end
+    local behind = {}
+    for _, e in pairs(type(s.peers) == "table" and s.peers or {}) do
+        if k and e.t and time() - e.t < 86400 and (e.kr or 0) < k.rev then behind[#behind + 1] = e end
+    end
+    table.sort(behind, function(a, b) return a.t > b.t end)
+    if #behind > 0 then P(("%d of them last had an older org key:"):format(#behind)) end
+    for i = 1, math.min(8, #behind) do
+        local e = behind[i]
+        P(("   %s (%s, RUIN %s): org key %s"):format(e.n, e.g or "?", e.v or "?", e.kr and ("rev " .. e.kr) or "none"))
     end
 end
 

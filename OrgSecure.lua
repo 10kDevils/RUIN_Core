@@ -26,6 +26,9 @@ local ACTIVE_REFRESH = 7 * 86400   -- how often the admin's client renews "the a
 local ROTATE_GAP = 6 * 3600       -- departures rotate the data key at most this often (kept across logins)
 local ATTEST_FOR = 7 * 86400
 local ROSTER_TRUST = 6 * 3600     -- an org roster copy vouches for its members this long
+-- ... and this long for someone asking for the current keys: a guild that can't
+-- connect can't send a newer roster either, so a short limit locks it out for good
+local KEY_TRUST = 14 * 86400
 
 local function now() return ns.Now() end
 -- The data key's check value. Asked on every message sent or received (to
@@ -277,7 +280,11 @@ ns.Comms:Register("DKREQ", function(d, sender, scope)
     if not (Org:AmOfficer() or Org:CanManage()) then return end
     local n = ns.NormalizeName(sender)
     if answered[n] and GetTime() < answered[n] then return end
-    if Org:VerifyMember(sender, 3 * 86400) ~= true or not Sec.VersionOk(d.v) then return end
+    local member, version = Org:VerifyMember(sender, KEY_TRUST) == true, Sec.VersionOk(d.v)
+    if not (member and version) then
+        if ns.NetLog then ns.NetLog.Note("in", "ORG", member and "key refused (version)" or "key refused (not on a roster)", sender, "DKREQ") end
+        return
+    end
     answered[n] = GetTime() + 120
     C_Timer.After(1 + math.random() * 5, function()
         local h2, r2 = Org:DataKeyHex()
@@ -291,6 +298,118 @@ ns.Comms:Register("DKREQ", function(d, sender, scope)
         end
     end)
 end)
+
+---------------------------------------------------------------------------
+-- Finding a guild that was left behind
+-- A new org key can move the org to another channel. A guild with nobody
+-- online at that moment stays on the old one: nobody there has the new key,
+-- and nothing said on the new channel reaches them. So when no one from one
+-- of the org's guilds is heard, RUIN whispers the members of it that it
+-- remembers running RUIN (the game's "No player named" lines stay hidden).
+-- Released versions answer that too, with their version; whoever answers and is on
+-- their guild's roster gets the current org key, which is signed, so their
+-- RUIN checks it. It works the other way round as well: a member left behind
+-- asks, and whoever has the newer key sends it. One member per guild does
+-- this, and the admin.
+---------------------------------------------------------------------------
+local USERS_MAX, USERS_KEEP = 300, 30 * 86400
+local HAIL_EVERY, HAIL_BATCH = 30, 3          -- seconds; names each time
+local HAIL_AGAIN, HAIL_SETTLE = 600, 90       -- the same name again; after login
+local SEND_AGAIN = 300                        -- the same key to the same name
+local hailed, sentKey = {}, {}
+local hailFrom
+
+local function users(k)
+    local u = ns.db.ruinUsers
+    if type(u) ~= "table" or u.org ~= k.org or type(u.list) ~= "table" then
+        u = { org = k.org, list = {} }; ns.db.ruinUsers = u
+        -- the first time: who the connection log heard, if a roster has them
+        local log, rosters = ns.db.netLog, ns.db.orgRosters
+        local heard = type(log) == "table" and type(log.senders) == "table" and log.senders or {}
+        if type(rosters) == "table" and rosters.org == k.org and type(rosters.guilds) == "table" and next(heard) then
+            for g, snap in pairs(rosters.guilds) do
+                for _, m in ipairs(type(snap.members) == "table" and snap.members or {}) do
+                    local n = ns.NormalizeName(m.name)
+                    if heard[n] then u.list[n] = { n = m.name, g = g, t = tonumber(heard[n].t) or 0 } end
+                end
+            end
+        end
+    end
+    return u.list
+end
+
+function Sec.NoteUser(name, guild)
+    local k = Org:Get()
+    if not (k and ns.db and type(name) == "string" and type(guild) == "string" and k.guilds[guild]) then return end
+    local list, n = users(k), ns.NormalizeName(name)
+    local e = list[n]
+    if not e then
+        local count, oldest, oldestT = 0, nil, nil
+        for id, x in pairs(list) do
+            count = count + 1
+            if not oldestT or x.t < oldestT then oldest, oldestT = id, x.t end
+        end
+        if count >= USERS_MAX then list[oldest] = nil end
+        e = {}; list[n] = e
+    end
+    e.n, e.g, e.t = name, guild, now()
+end
+
+-- the org's current key, to someone on one of its guilds' rosters
+local function sendCurrent(name, v)
+    local k, n = Org:Get(), ns.NormalizeName(name)
+    if not (k and type(k.pk) == "string" and Org.MemberCopy) or not (Org:MyGuildInOrg() or Org:CanManage()) then return end
+    if sentKey[n] and sentKey[n].rev == k.rev and GetTime() - sentKey[n].t < SEND_AGAIN then return end
+    if Org:VerifyMember(name, KEY_TRUST) ~= true or not Sec.VersionOk(v) then return end
+    sentKey[n] = { rev = k.rev, t = GetTime() }
+    -- the data key only from an officer or the admin, as when it's asked for (DKREQ)
+    local hex, r
+    if Org:AmOfficer() or Org:CanManage() then hex, r = Org:DataKeyHex() end
+    ns.Comms:Send("ORGKEY", { k = Org.MemberCopy(k), dk = hex and { r = r, k = hex } or nil }, "PEER", name, ns.Comms.PRIORITY.NORMAL)
+end
+
+-- Someone asks for our version. From an org member's RUIN looking for us, the
+-- answer says which keys we have, and theirs may be the older one.
+function Sec.OnHail(d, sender, answer)
+    local k = Org:Get()
+    if not (k and type(d.o) == "string" and d.o == k.org) then return end
+    answer.o, answer.kr, answer.dr = k.org, k.rev, select(2, Org:DataKey()) or 0
+    if (tonumber(d.kr) or k.rev) < k.rev then sendCurrent(sender, d.v) end
+end
+
+function Sec.OnHailAnswer(d, sender)
+    local k, n = Org:Get(), ns.NormalizeName(sender)
+    if not (k and hailed[n]) or GetTime() - hailed[n] > 120 then return end
+    -- RUIN up to 0.9.13 says only its version: send the key, it ignores one it has
+    if d.o == nil or (d.o == k.org and ((tonumber(d.kr) or 0) < k.rev or (d.kr == k.rev and (tonumber(d.dr) or 0) < (k.dkr or 0)))) then
+        sendCurrent(sender, d.v)
+    end
+end
+
+local function lookForGuilds()
+    local k = Org:Get()
+    if not (k and ns.db and ns.loggedIn and not ns.loading and type(k.pk) == "string") then return end
+    hailFrom = hailFrom or GetTime() + HAIL_SETTLE
+    if GetTime() < hailFrom then return end
+    if not (Org:IsAdmin() or (Org:MyGuildInOrg() and ns.Presence:IsRosterSender())) then return end
+    local due
+    for g in pairs(k.guilds) do
+        if g ~= ns.guildName and not ns.Presence:GuildOnline(g) then
+            due = due or {}
+            for id, e in pairs(users(k)) do
+                if e.g == g and now() - (e.t or 0) < USERS_KEEP and (not hailed[id] or GetTime() - hailed[id] >= HAIL_AGAIN)
+                    and not ns.Comms:PeerOffline(e.n) then due[#due + 1] = e end
+            end
+        end
+    end
+    if not due then return end
+    table.sort(due, function(a, b) return a.t > b.t end)
+    for i = 1, math.min(HAIL_BATCH, #due) do
+        hailed[ns.NormalizeName(due[i].n)] = GetTime()
+        ns.Comms:Send("VREQ", { o = k.org, kr = k.rev, v = ns.VERSION }, "PEER", due[i].n, ns.Comms.PRIORITY.NORMAL)
+    end
+end
+C_Timer.NewTicker(HAIL_EVERY, lookForGuilds)
 
 -- Officers and the admin share a new data key with their guild right away.
 ns:Subscribe("DATA_KEY_CHANGED", function()

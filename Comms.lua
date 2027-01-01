@@ -309,6 +309,14 @@ function Comms:Locked()
     return false
 end
 
+-- The channel isn't ready to talk on yet (just joined, or back from a loading
+-- screen): the game lists it a moment before it takes messages for it.
+local CHANNEL_TRIES, CHANNEL_WAIT = 5, 2
+local function notReady(result)
+    local E = Enum and Enum.SendAddonMessageResult
+    return type(result) == "number" and result == ((E and E.InvalidChannel) or 7)
+end
+
 local function isFailure(result)
     return result == false or (type(result) == "number" and result ~= 0)
 end
@@ -364,6 +372,8 @@ local function flush()
                 -- too old: dropped (but a message whose first parts went out
                 -- is finished, or the receiver gets nothing of it)
                 table.remove(queue, i)
+            elseif item.after and now < item.after then
+                i = i + 1
             else
                 local chatType, target, reason = resolve(item)
                 -- while addon chat is locked: party news is stale by the end, the rest waits
@@ -388,6 +398,11 @@ local function flush()
                     end
                     if isLockdown(result) then
                         -- keep it queued (it ages out after a minute); try again next tick
+                        return
+                    end
+                    if chatType == "CHANNEL" and notReady(result) and (item.tries or 0) < CHANNEL_TRIES then
+                        item.tries, item.after = (item.tries or 0) + 1, now + CHANNEL_WAIT
+                        tokens = tokens - 1
                         return
                     end
                     if isFailure(result) then

@@ -395,14 +395,20 @@ function Updates:Check(name)
     return true
 end
 
-ns.Comms:Register("VREQ", function(_, sender, scope)
+-- (RUIN also asks by itself, to find a guild with an out-of-date org key: OrgSecure.lua)
+ns.Comms:Register("VREQ", function(d, sender, scope)
     if scope ~= "PEER" then return end
-    ns.Comms:Send("VANS", { v = ns.VERSION }, "PEER", sender, ns.Comms.PRIORITY.NORMAL)
+    local a = { v = ns.VERSION }
+    if ns.OrgSecure and ns.OrgSecure.OnHail then ns.OrgSecure.OnHail(d, sender, a) end
+    ns.Comms:Send("VANS", a, "PEER", sender, ns.Comms.PRIORITY.NORMAL)
 end)
 
 ns.Comms:Register("VANS", function(d, sender, scope)
     if scope ~= "PEER" or type(d.v) ~= "string" then return end
-    known[ns.NormalizeName(sender)] = { v = d.v:sub(1, 12), t = GetTime() }
+    local n = ns.NormalizeName(sender)
+    known[n] = { v = d.v:sub(1, 12), t = GetTime() }
+    if ns.OrgSecure and ns.OrgSecure.OnHailAnswer then ns.OrgSecure.OnHailAnswer(d, sender) end
+    if not asked[n] or GetTime() - asked[n] > 120 then return end      -- you didn't ask
     ns:Print(("%s runs RUIN %s%s."):format(ns.ShortName(sender), d.v, newer(Updates:Newest(), d.v) and (" (newest: " .. Updates:Newest() .. ")") or ""))
 end)
 
