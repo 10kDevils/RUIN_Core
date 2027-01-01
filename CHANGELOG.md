@@ -2,6 +2,12 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.13
+
+- **Kick + letter** (Guild > Roster, for ranks that can remove members). Tick which of the org's other guilds a member can apply to, check the letter, and one click removes them. The letter goes out by itself the next time you open a mailbox (30 copper), and only if they really left.
+- **Your guild's own letter.** Save as standard makes your wording and the ticked guilds the starting point for all your guild's officers.
+- **Fixed: Remove, Promote and Demote could miss the click** for players whose game acts when the mouse button is released.
+
 ## 0.9.12
 
 - **Rosters of big guilds arrive.** Sharing a roster of about a thousand members took longer than messages may wait to be sent, so it never came over. Rosters now go out a page at a time, show as they arrive, and after that only the changes are sent.

@@ -20,6 +20,10 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.13", {
+        "With RUIN Muster: sign up with one button per role. It shows the role's count and fills up as people join, and the event's title is always in full view.",
+        "For officers: Kick + letter (Guild > Roster) removes a member and mails them a letter to apply to one of the org's other guilds.",
+    } },
     { "0.9.12", {
         "Rosters of big guilds arrive: a guild of a thousand members now reaches the rest of the org.",
         "Org chat shows only the guild's short name and the player. Richer colors in the RUIN window.",
