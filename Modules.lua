@@ -20,7 +20,7 @@ local API = {}
 RUIN_API = API
 API.version = ns.VERSION
 API.protocol = ns.PROTOCOL
-API.apiLevel = 15              -- modules check this to know which API they can use
+API.apiLevel = 16              -- modules check this to know which API they can use
 API.PRIORITY = ns.Comms.PRIORITY
 API.Widgets = ns.Widgets      -- shared widget kit (Button, Check, EditBox, Cycle, List, SubTabs, HudFrame, Toast,
                               -- from level 4 Pill, TagText, Progress, Skin, PALETTE, MARKERS, and from
@@ -333,6 +333,23 @@ function API.Util.Decode(kind, text)
     local raw = ns.Base64Decode(body)
     if not raw then return nil, "the string is damaged" end
     local v, err = ns.Deserialize(raw)
+    if err then return nil, err end
+    return ns.SanitizeTree(v)
+end
+
+-- Signed data from outside the game (level 16; RUIN Muster's Sync from Discord).
+-- VerifySignature takes the signer's public key in hex; it costs a tenth of a
+-- second or so, so check something once and not in combat. Unpack reads what
+-- ns.Serialize wrote, with other players' text made safe.
+function API.Util.VerifySignature(keyHex, message, signature)
+    if type(keyHex) ~= "string" or not keyHex:match("^%x+$") or #keyHex ~= 64 then return false end
+    if type(message) ~= "string" or type(signature) ~= "string" or #signature ~= 64 then return false end
+    return ns.Crypto.Verify(ns.Crypto.Unhex(keyHex), message, signature) == true
+end
+API.Util.SHA256 = ns.Crypto.SHA256
+API.Util.FromBase64 = ns.Base64Decode
+function API.Util.Unpack(text)
+    local v, err = ns.Deserialize(text)
     if err then return nil, err end
     return ns.SanitizeTree(v)
 end

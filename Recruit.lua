@@ -92,7 +92,7 @@ function Recruit:Ask(member, guild, message)
     askedGuild[guild] = GetTime()
     message = ns.Trim(message or ""):gsub("|", "/"):sub(1, 200)
     if message == "" then message = Recruit.DefaultMessage(guild) end
-    SendChatMessage(message, "WHISPER", nil, member)
+    ns.SendChat(message, "WHISPER", nil, member)
     local _, class = UnitClass("player")
     ns.Comms:Send("JOINASK", { m = message, c = class, l = UnitLevel("player"), gu = guild }, "PEER", member, ns.Comms.PRIORITY.ALERT, { player = true })
     return true
@@ -153,7 +153,7 @@ function Recruit:Invite(name)
 end
 
 function Recruit:Decline(name)
-    SendChatMessage(("Thanks for asking! %s isn't taking new members right now."):format(ns.guildName or "We"), "WHISPER", nil, name)
+    ns.SendChat(("Thanks for asking! %s isn't taking new members right now."):format(ns.guildName or "We"), "WHISPER", nil, name)
     drop(name)
     return true
 end

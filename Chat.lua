@@ -105,7 +105,7 @@ end
 function Chat:SendGuild(text)
     text = ns.Trim(text or "")
     if text == "" or not IsInGuild() then return false end
-    SendChatMessage(text:sub(1, 255), "GUILD")
+    ns.SendChat(text:sub(1, 255), "GUILD")
     return true
 end
 

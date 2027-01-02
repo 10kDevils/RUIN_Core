@@ -2,6 +2,11 @@
 
 Versioning: the third number counts the meaningful changes made since the second number last went up.
 
+## 0.9.16
+
+- **Chat sent by RUIN works on WoW Forever again.** Writing in guild chat from RUIN's chat page, recruiting whispers and reporting party quest progress used a function the game has removed.
+- For modules (API level 16): checking signed data from outside the game, used by RUIN Muster's Sync from Discord.
+
 ## 0.9.15
 
 - **Guild members who never got the org key are offered it.** RUIN takes a first key by itself only from the guild master or rank 1, so members who installed RUIN while neither was online stayed cut off from the org. Now a guildmate with the key offers it, and a window asks them to accept (once every three days at most).

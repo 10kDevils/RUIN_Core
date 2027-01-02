@@ -20,6 +20,11 @@ Updates.DOWNLOAD = "github.com/10kDevils/RUIN_Suite/releases/latest"
 
 -- What changed, newest first. Short, in players' words.
 Updates.NOTES = {
+    { "0.9.16", {
+        "Sync from Discord, in Muster's Events: press Sync to App in Discord, copy the code and paste it here. Your events and sign-ups are up to date, and your RUIN passes what's new on to the whole org.",
+        "Muster's Copy for Discord is now called Sync to Discord.",
+        "Writing in guild chat from RUIN's chat page, recruiting whispers and party quest reports work again on WoW Forever.",
+    } },
     { "0.9.15", {
         "New to RUIN in an org guild? A guildmate's RUIN now offers you the org key: accept it, and you're connected to every guild in the org.",
     } },

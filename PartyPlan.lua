@@ -574,14 +574,14 @@ end
 
 -- Says the line in party chat. Returns true when it was sent.
 function PP:Post(row, manual)
-    if not row or not SendChatMessage then return false end
+    if not row then return false end
     if PP.ChatLocked() then
         if manual then ns:Print("Party chat is locked by the game right now (an encounter, a key or a match). Try again after it.") end
         return false
     end
     if not manual and PP.InInstance() then return false end
     lastPost[row.short] = GetTime()
-    local ok = pcall(SendChatMessage, "[RUIN] " .. line(row, PP.size or 1, PP.reporting or 1) .. ".", PP.ChatType())
+    local ok = pcall(ns.SendChat, "[RUIN] " .. line(row, PP.size or 1, PP.reporting or 1) .. ".", PP.ChatType())
     return ok
 end
 

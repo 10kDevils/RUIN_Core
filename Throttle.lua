@@ -43,7 +43,7 @@ Throttle.Note = note
 -- the requests that go to the server
 local WATCH = {
     { nil, "GuildRoster" }, { nil, "SendWho" }, { nil, "JoinChannelByName" }, { nil, "JoinTemporaryChannel" },
-    { nil, "SendChatMessage" }, { nil, "RequestRaidInfo" }, { nil, "RequestTimePlayed" }, { nil, "InviteUnit" },
+    { nil, "SendChatMessage" }, { "C_ChatInfo", "SendChatMessage" }, { nil, "RequestRaidInfo" }, { nil, "RequestTimePlayed" }, { nil, "InviteUnit" },
     { "C_GuildInfo", "GuildRoster" }, { "C_FriendList", "SendWho" }, { "C_ChatInfo", "SendAddonMessage" },
     { "C_ChatInfo", "SendAddonMessageLogged" }, { "C_Item", "RequestLoadItemDataByID" }, { "C_Item", "RequestLoadItemData" },
     { "C_AuctionHouse", "ReplicateItems" }, { "C_AuctionHouse", "SendBrowseQuery" }, { "C_AuctionHouse", "SendSearchQuery" },

@@ -74,6 +74,13 @@ ns.ReportError = report
 -- "[RUIN] Waypoint set: ..." in RUIN teal, as in the brief's chat lines.
 local TAG = "|cff54b7d9[RUIN]|r"
 
+-- Say something in chat. The game moved SendChatMessage into C_ChatInfo, and
+-- WoW Forever no longer has the old global.
+function ns.SendChat(...)
+    local send = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
+    return send(...)
+end
+
 -- One line per message: a line break can't start a fake second line.
 function ns:Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage(TAG .. " " .. (tostring(msg):gsub("[\r\n]+", " ")))
